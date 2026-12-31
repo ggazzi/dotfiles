@@ -7,6 +7,7 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" TZ=UTC
 mkdir -p "$HOME/.claude/projects/x" "$HOME/plain" "$tmp/repo" "$tmp/vault/Templates" "$tmp/vault/Daily"
 git -C "$tmp/repo" init -q && git -C "$tmp/repo" remote add origin git@github.com:owner/name.git
+# shellcheck disable=SC2016 # the backticks are literal Markdown
 printf -- '---\ntype: daily\n---\n## Time Tracking\n```simple-time-tracker\n```\n\n## Claude log\n' >"$tmp/vault/Templates/Daily Note.md"
 
 day=2026-10-23
@@ -80,6 +81,7 @@ before=$(cat "$note")
 
 # no remote, no vault: directory with ~, paste block with the timezone
 out=$(dir="$HOME/plain" run "" "Did A and B.")
+# shellcheck disable=SC2015 # the || branch only reports a failed check
 grep -qF 'Daily/2026-10-23.md' <<<"$out" &&
     grep -qF -- '- 08:00–08:05, 09:25–10:02, 10:20–10:46, 11:30–11:50 UTC · ~/plain · Did A and B. · sess1234' <<<"$out" ||
     { echo "FAIL: no vault"; echo "$out"; exit 1; }

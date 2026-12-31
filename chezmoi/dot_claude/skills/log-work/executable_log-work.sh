@@ -17,9 +17,9 @@ transcript=$(find "$HOME/.claude/projects" -name "$sid.jsonl" -print -quit)
 # Entries are sorted within a Daily and a session's entries never overlap, so the last match is the latest.
 since=""
 if [ -n "$vault" ] && [ -d "$vault/Daily" ]; then
-    prev=$(grep -l " · $tag[[:space:]]*\$" "$vault"/Daily/*.md 2>/dev/null | tail -1) || true
+    prev=$(grep -l " · ${tag}[[:space:]]*\$" "$vault"/Daily/*.md 2>/dev/null | tail -1) || true
     if [ -n "$prev" ]; then
-        last=$(grep " · $tag[[:space:]]*\$" "$prev" | tail -1)
+        last=$(grep " · ${tag}[[:space:]]*\$" "$prev" | tail -1)
         last=${last%% · *}
         since="$(basename "$prev" .md) ${last##*–}"
     fi

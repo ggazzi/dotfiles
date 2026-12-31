@@ -36,3 +36,13 @@ _Avoid_: activity (the vault's name for a reusable workflow step), session log, 
 **Active window**:
 A stretch of a session with no gap over 15 minutes between messages, written `HH:MM–HH:MM`. A window crossing midnight is split (`23:40–24:00`, `00:00–00:20`), and the entry goes in the Daily note of its last message.
 _Avoid_: span, pause (the old format's terms)
+
+### Claude Code context
+
+**Fixed overhead**:
+The input tokens of the first request of a fresh interactive Claude Code session sent a trivial prompt, before any work: system prompt, tool definitions, skill listing, MCP and connector server instructions, memory files and hook-injected text. Measured separately in this repo and in the Vault, since each loads different project config. Not measured with `claude -p`, which skips the connectors and reads low.
+_Avoid_: context usage (also covers tokens spent while working), bloat
+
+**Change set**:
+One coherent batch of Claude Code configuration changes aimed at Fixed overhead, measured before and after as a unit. Change set #0 is the baseline: a measurement with no changes.
+_Avoid_: tweak, change (alone)

@@ -36,3 +36,13 @@ _Avoid_: activity (the vault's name for a reusable workflow step), session log, 
 **Active window**:
 A stretch of a session with no gap over 15 minutes between messages, written `HH:MM–HH:MM`. A window crossing midnight is split (`23:40–24:00`, `00:00–00:20`), and the entry goes in the Daily note of its last message.
 _Avoid_: span, pause (the old format's terms)
+
+## Git
+
+**Main checkout**:
+The original clone of a repository; the first entry in `git worktree list`.
+_Avoid_: main worktree, main repo (ambiguous with the `main` branch)
+
+**Linked worktree**:
+Any other checkout of the same repository, sharing the Main checkout's history and remotes. Placement: ADR 0003.
+_Avoid_: worktree (alone; git counts the Main checkout as a worktree too)

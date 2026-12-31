@@ -46,3 +46,13 @@ _Avoid_: context usage (also covers tokens spent while working), bloat
 **Change set**:
 One coherent batch of Claude Code configuration changes aimed at Fixed overhead, measured before and after as a unit. Change set #0 is the baseline: a measurement with no changes.
 _Avoid_: tweak, change (alone)
+
+### Git
+
+**Main checkout**:
+The original clone of a repository; the first entry in `git worktree list`.
+_Avoid_: main worktree, main repo (ambiguous with the `main` branch)
+
+**Linked worktree**:
+Any other checkout of the same repository, sharing the Main checkout's history and remotes.
+_Avoid_: worktree (alone; git counts the Main checkout as a worktree too)

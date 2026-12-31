@@ -103,3 +103,43 @@ Replay notes:
 - Check out each repo at the commit from before the source session. The domain modeling prompt was resolved later as adr:worktree-placement.
 - The ticket/spec replay must not publish: deny `gh issue edit`/`comment` in its `--settings`.
 - Grilling and triage stop at their first question. Compare the first turn.
+
+## caveman
+
+Status: cost measured, coding A/B done (blind pick: pending). Other session types wait for the owner's go after this first A/B. No recommendation yet.
+
+### Cost
+
+Proxy runs `caveman-off-1` vs `caveman-on-1`, same sitting, this repo, `run.sh` defaults ("hi" prompt).
+
+| Part | Bytes | |
+|---|--:|---|
+| Skills listing (10 caveman skills) | 2,566 | Fixed |
+| SessionStart ruleset | 1,252 | Fixed |
+| Part labelled "deferred tools" (heuristic split; the cavecrew agent types land here) | 1,025 | Fixed |
+| UserPromptSubmit reminder | 165 | Recurring, per prompt |
+| **First request, on − off** | | **+1,935 tokens** |
+
+The first request carries one reminder, so Fixed overhead alone is ~1,894 tokens. Per injection: 165 B, ~41 tokens (bytes/4; the proxy gives no exact count for one part).
+
+Scaled with the injection frequency (mean fires per session × 41 tokens). Each reminder also stays in the history and is re-read, mostly from cache, on every later request.
+
+| | coding | ops/CI | notes (Vault) | ticket/spec | domain modeling |
+|---|--:|--:|--:|--:|--:|
+| Recurring per session (tokens) | ~415 | ~107 | ~386 | ~218 | ~291 |
+| + Fixed (tokens) | ~2,309 | ~2,001 | ~2,280 | ~2,112 | ~2,185 |
+
+### A/B: coding
+
+Replay of the coding prompt and its follow-up (two turns, the second via `--resume`), stash-tools at `f72ad41` (the commit before the source session), two throwaway Linked worktrees (removed). Both arms in parallel, `--permission-mode auto`, `--wait` 600 s then 480 s. Settings: `base.json` (on) vs `{"enabledPlugins":{"caveman@caveman":false}}` (off), nothing else different.
+
+| Arm | Output tokens, turn 1 + 2 | Main requests | Input tokens |
+|---|--:|--:|--:|
+| caveman on | 4,775 + 2,018 = **6,793** | 18 | 899k |
+| caveman off | 1,439 + 3,049 = **4,488** | 12 | 562k |
+
+Main requests = Opus requests with tools; the auto-mode classifier requests (no usage logged) and startup requests are left out. One sample: the arms took different paths in turn 1, so the token gap mixes behaviour with wording. Diff size is held back until the blind pick, since it would reveal which output is which.
+
+Blind pick: pending (pair in the scratchpad, `caveman/blind/`).
+
+Cost of the pair: 11,331 output tokens, 1.46M input tokens (1.37M cache reads, 86k cache writes, 5k uncached). Wall time 19.6 min, set by the fixed `--wait`s: the model worked ~3 min per arm. The remaining 4 types are single-turn and mostly read-only, so each pair should cost the same or less: ~25–45k output and ~3–6M input tokens for all 4, ~6–10 min wall if run in parallel with `--wait 300`.

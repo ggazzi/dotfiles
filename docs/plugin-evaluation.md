@@ -1,0 +1,105 @@
+# Plugin evaluation: caveman, ponytail, context-mode, RTK
+
+Findings report for issue:evaluate-always-loaded-context#22. Status: measurement setup and frequency baseline done (#62). Per-plugin cost, benefit and verdicts are added by #58–#61.
+
+Terms: **Fixed overhead** and **Recurring overhead** as in GLOSSARY.md.
+
+## Method
+
+- **Exact cost: the proxy.** The logging proxy from issue:measure-baseline#41, run from the scratchpad, never from a repo. Interactive sessions only: `claude -p` skips the connectors and reads ~14k tokens low. The harness is `tools/claude-overhead/` (see its README). `run.sh` runs one session with a `--settings` file, the plugin's on/off state set there and nothing applied. `analyze.py A B` diffs two runs and totals output tokens per run (main thread, subagents, housekeeping); `--subagent N` does the same for a subagent thread.
+  - Fixed overhead delta: first main request with the plugin on, minus off, in the same sitting (runs drift 100–400 tokens between sessions).
+  - Recurring overhead: the parts injected after the first request, read from the last request of an A/B run, by kind (per prompt, per tool call), with token deltas per request.
+- **Frequency: the transcripts.** `count-injections.py` reads `~/.claude/projects` and counts each recurring injection per session, by session type. The counts only scale the proxy's per-injection sizes, so they are never used for sizes themselves.
+- **Benefit.** `rtk gain` and `ctx stats` for savings claims. For caveman and ponytail: one A/B replay per session type, a real past prompt (below) in a throwaway Linked worktree, plugin on vs off, judged on output tokens, diff size (coding) and the owner's blind pick.
+- **Privacy.** Proxy logs, transcript extracts, replay prompt texts and A/B outputs stay in the scratchpad `<Main checkout>/.scratch/plugin-eval/` (gitignored). This report names prompts by source session only.
+
+## Base configuration
+
+Measured 2026-12-31, after issue:trim-system-prompt-bloat#39 (Change sets #1–#4 in `chezmoi/dot_claude/modify_settings.json`, `pins` still empty).
+
+| | |
+|---|---|
+| Claude Code | 2.1.352, `claude-opus-5-5` (`opus[1m]`), effort medium |
+| Global `enabledPlugins` | caveman on, ponytail on, **context-mode off**, mattpocock-skills on, compound-engineering off |
+| Versions | caveman `25d22f8`, ponytail 4.8.4, context-mode 1.0.169, RTK 1.4.0 |
+| RTK | `RTK.md` included from the global CLAUDE.md, Bash `PreToolUse` hook `rtk hook claude` |
+| Vault | its own settings turn off caveman, ponytail and context-mode (dev-notes `c5caf14`, 2026-12-23) |
+| Fixed overhead, this repo | 28,092 tokens (Linked worktree, base settings); 29,169 with caveman off and context-mode on, so +1,077 for that swap |
+
+context-mode was on for most of the transcript window (Nov 17 to Dec 31) and is off now. Its rows below cover the sessions where it was on.
+
+## What each subject injects
+
+From the plugins' hook configs, checked against the transcripts:
+
+| Subject | Fixed (SessionStart) | Recurring |
+|---|---|---|
+| caveman | ruleset | `UserPromptSubmit` reminder on every prompt (165 B, proxy) |
+| ponytail | ruleset; again on resume, `/clear` or compaction | `SubagentStart`: full ruleset into every subagent. `UserPromptSubmit` only on `/ponytail` mode changes |
+| context-mode | routing block (~4.6 KB) | `PreToolUse` tips on Read and Bash; `PreToolUse:Agent` rewrites every subagent prompt (adds routing text); rewrites its own `ctx_execute` calls |
+| RTK | `RTK.md` (via CLAUDE.md) | `PreToolUse:Bash` rewrites the command to `rtk ...` (no text added; changes the output size) |
+
+## Session types
+
+183 interactive sessions from 2026-11-17 to 2026-12-31 that sent a prompt and called a tool. `claude -p` runs and the proxy's bare "hi" runs are excluded. `count-injections.py` classifies each session; the first rule that matches wins:
+
+1. **coding**: `implement`, `implement-spec` or `tdd` skill, or ≥10 edits to code files
+2. **domain modeling**: `grilling`, `grill-with-docs` or `domain-modeling` skill
+3. **ticket/spec**: `to-spec`, `to-tickets`, `to-issues`, `to-prd` or `triage` skill, or ≥3 `gh issue create|edit`
+4. **notes (Vault)**: any other session in the Vault
+5. **coding**: ≥3 edits to code files
+6. **ops/CI**: the rest (git and PR housekeeping, status questions, CI)
+
+It's a keyword heuristic. `wayfinder` sessions (design exploration) fall into coding or ops/CI depending on their edits. One harness smoke session (2026-12-31) is counted under ops/CI.
+
+| Type | Sessions | Median prompts | Bash | Read | Agent | Subagents |
+|---|--:|--:|--:|--:|--:|--:|
+| coding | 86 | 7.5 | 50.5 | 12 | 0 | 1 |
+| ops/CI | 35 | 2 | 6 | 0 | 0 | 0 |
+| notes (Vault) | 30 | 4.5 | 13 | 2 | 0 | 0 |
+| ticket/spec | 7 | 4 | 16 | 2 | 0 | 0 |
+| domain modeling | 25 | 6 | 15 | 2 | 0 | 0 |
+
+## Injection frequency
+
+Each cell is the mean number of times the injection fired per session, with fires per unit in brackets (sum over sum). Only sessions with the plugin on are counted. The mean is what scales: expected Recurring overhead per session = mean fires × size per fire (from the proxy).
+
+| Plugin | Injection | Unit | coding | ops/CI | notes (Vault) | ticket/spec | domain modeling |
+|---|---|---|--:|--:|--:|--:|--:|
+| caveman | per-prompt reminder | prompt | 10.1 (1.09) | 2.6 (0.95) | 9.4 (1.12) | 5.3 (1.00) | 7.1 (1.02) |
+| caveman | SessionStart again | prompt | 0.1 (0.01) | 0 | 0 | 0 | 0 |
+| ponytail | SubagentStart ruleset | subagent | 1.4 (0.99) | 0.1 (0.75) | 1.7 (1.00) | 0.1 (1.00) | 0.8 (0.95) |
+| ponytail | per-prompt (mode change) | prompt | 0 | 0 | 0 | 0 | 0 |
+| ponytail | SessionStart again | prompt | 0.1 (0.01) | 0 | 0 | 0 | 0 |
+| context-mode | Read tip | Read call | 7.0 (0.40) | 0.5 (0.38) | 0.7 (0.16) | 1.6 (0.41) | 1.0 (0.20) |
+| context-mode | Bash tip | Bash call | 1.0 (0.02) | 1.0 (0.11) | 1.0 (0.05) | 1.0 (0.05) | 1.0 (0.05) |
+| context-mode | Agent prompt rewrite | Agent call | 1.8 (0.99) | 0.1 (1.00) | 2.2 (1.00) | 0.1 (1.00) | 1.2 (1.00) |
+| context-mode | SessionStart again | prompt | 0.2 (0.02) | 0 | 0 | 0 | 0 |
+| RTK | Bash rewrite | Bash call | 33.4 (0.53) | 5.5 (0.60) | 13.7 (0.68) | 11.4 (0.52) | 11.4 (0.57) |
+| | sessions with caveman / ponytail / context-mode / RTK on | | 82/82/82/85 | 35/35/34/33 | 11/11/11/29 | 7/7/7/7 | 23/23/23/24 |
+
+Readings:
+
+- caveman fires once per prompt, in every session type. It's the only per-prompt injection.
+- ponytail adds nothing per prompt. Its Recurring overhead is the full ruleset copied into every subagent.
+- context-mode's Bash tip fires once per session: it's throttled, not sent on every call. Its Read tip fires on 16–41% of Read calls. Every subagent prompt gets rewritten.
+- RTK rewrites 52–68% of Bash calls.
+- In the Vault, plugins were on only until the 2026-12-23 opt-out: 11 of 30 sessions.
+
+## Replay prompts
+
+One real past prompt per session type, for the A/B runs. The prompt texts are in the scratchpad (`prompts/`).
+
+| Type | Source session | Description |
+|---|---|---|
+| coding | stash-tools `0290ca3d-52ac-4903-bc3d-2c6adf703d7c`, 2026-12-30 | Question about retry behaviour in a tagging script; follow-up prompt asks for the fix |
+| ops/CI | dotfiles `ad56952b-f624-4b2a-85e4-b807280aff94`, 2026-12-31 | Asks for the repo's current state and work in progress (read-only) |
+| notes (Vault) | dev-notes `9cc3c2b6-6049-432d-a3e7-90e20a02f319`, 2026-12-18 | Asks for the status of one effort (read-only) |
+| ticket/spec | dotfiles `ccbb616c-37c7-4b1a-b3f1-3d5676f2e7f0`, 2026-12-31 | `/triage` review of whether one issue is up to date |
+| domain modeling | dotfiles `e1e2f3f5-0c7a-4b86-8261-33ff47734148`, 2026-12-31 | `/grill-with-docs` on a worktree placement convention |
+
+Replay notes:
+
+- Check out each repo at the commit from before the source session. The domain modeling prompt was resolved later as adr:worktree-placement.
+- The ticket/spec replay must not publish: deny `gh issue edit`/`comment` in its `--settings`.
+- Grilling and triage stop at their first question. Compare the first turn.

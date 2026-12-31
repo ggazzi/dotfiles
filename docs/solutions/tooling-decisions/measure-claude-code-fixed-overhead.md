@@ -31,6 +31,8 @@ Per-step numbers, byte tables and `/context` breakdowns are in the comments on i
 
 ### Measure
 
+The harness for all of this is committed in `tools/claude-overhead/` (runner, `expect` driver, one analyzer, see its README). Use it rather than writing a new one.
+
 1. **Proxy.** Use Matt Pocock's single-file logging proxy ([gist](https://gist.github.com/mattpocock/5b3d76ea21f5f698aefded47a9cea3b1), linked from [this article](https://www.aihero.dev/how-to-kill-the-bloat-in-claude-codes-system-prompt)). Read it in full before running it: it sees your credentials and prompts. Patch its `listen(PORT, …)` to `listen(PORT, "127.0.0.1", …)`, because upstream it listens on all interfaces. Run it from the session scratchpad, never from a repo: its `logs/` hold full prompts, including any email or calendar text from Vault sessions. `PORT=<n>` lets two measurements run at once.
 2. **Interactive session, never `claude -p`.** Print mode loads no claude.ai connectors, no artifacts MCP and no server instructions, so it reads ~14k tokens low (32,368 vs 46,031 at baseline). Drive the interactive TUI with `expect`:
 
@@ -91,7 +93,7 @@ Without a number per change you either trim blind or not at all. With one, each 
 
 - After a Claude Code upgrade, or after adding plugins, MCP servers or connectors.
 - Before removing anything: measure its cost first, then trial it with `--settings`.
-- Not for working cost (tokens spent while working): that's **Recurring overhead**, a separate evaluation.
+- Not for working cost (tokens spent while working): that's **Recurring overhead**, a separate evaluation (`docs/plugin-evaluation.md`; same harness).
 
 ## Related
 
@@ -100,4 +102,6 @@ Without a number per change you either trim blind or not at all. With one, each 
 - Change sets: issue:remove-plan-mode#42, issue:remove-scheduling-artifacts#43, issue:hide-unused-skills#44, issue:turn-off-auto-memory#46
 - issue:measure-connectors-remote-control#47: connectors and Remote Control
 - `chezmoi/dot_claude/modify_settings.json`
+- `tools/claude-overhead/`: the harness
+- `docs/plugin-evaluation.md`: Recurring overhead of caveman, ponytail, context-mode and RTK
 - GLOSSARY.md: Fixed overhead, Change set, Recurring overhead

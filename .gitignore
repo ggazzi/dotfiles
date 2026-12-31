@@ -10,3 +10,6 @@ result
 .devenv
 
 .compound-engineering/*.local.yaml
+
+# Session scratchpads (proxy logs, A/B outputs): never committed
+.scratch/

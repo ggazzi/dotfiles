@@ -39,6 +39,14 @@ _Avoid_: span, pause (the old format's terms)
 
 ## Claude Code
 
+**Fixed overhead**:
+The input tokens of the first request of a fresh interactive Claude Code session sent a trivial prompt, before any work: system prompt, tool definitions, skill listing, MCP and connector server instructions, memory files and hook-injected text. Measured separately in this repo and in the Vault, since each loads different project config. Not measured with `claude -p`, which skips the connectors and reads low.
+_Avoid_: context usage (also covers tokens spent while working), bloat
+
+**Change set**:
+One coherent batch of Claude Code configuration changes aimed at Fixed overhead, measured before and after as a unit. Change set #0 is the baseline: a measurement with no changes.
+_Avoid_: tweak, change (alone)
+
 **Recurring overhead**:
 Text a plugin or hook adds to a session after its first request, each time a prompt is sent or a tool is called (for example a reminder re-injected on every prompt, or a tip attached to every tool result). Counted separately from the tokens the work itself consumes.
 _Avoid_: working cost (also covers the work's own tokens), per-turn cost

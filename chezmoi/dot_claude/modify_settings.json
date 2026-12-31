@@ -56,6 +56,8 @@ echo "$current" | jq --argjson pins "$pins" --arg bash "$bash_path" '
   .agentPushNotifEnabled = false |
   # Drops the artifacts MCP server (tools and instructions). disableArtifact is deprecated.
   .enableArtifact = false |
+  # Durable guidance belongs in each repository (agent docs), not in ~/.claude/projects/*/memory/.
+  .autoMemoryEnabled = false |
   # Bare-name denies drop these tools from the request payload: plan mode, the question UI, phone pings,
   # scheduling and notebook editing.
   .permissions.deny = ((.permissions.deny // []) + [

@@ -301,3 +301,145 @@ Blind pick: pending.
 ### A/B cost
 
 All 10 arms: 29,849 output tokens, 2.92M input tokens, 5.1 min wall (in parallel; coding ~4–5 min, the rest ~100–140 s per arm). Total output, on / off: 12,806 / 17,043, mostly from coding turn 2.
+
+## context-mode
+
+issue:evaluate-context-mode#60. Version 1.0.169 (upstream is at 2.2.25, a rewrite). Measured 2026-12-31, same sitting, RTK on in both arms. A/B replays: run for all 5 types (below), blind picks pending. No recommendation yet.
+
+Runs (scratchpad `runs/`): `ctx-off-1` vs `ctx-on-1` (one probe prompt: Read a file to edit later, `wc -l`, `curl -sI`, one subagent), `ctx-echo-1` (`ctx_execute` + `rtk proxy curl`), `ctx-auto-1`/`ctx-auto-2` (4 subagent launches in auto mode). Settings `settings/ctx-on.json` = `{"enabledPlugins":{"context-mode@context-mode":true}}` vs `base.json`. The hook was also run by hand on crafted inputs (`context-mode/hook-direct/`).
+
+### Cost
+
+Fixed overhead delta: **+3,012 tokens** (28,244 → 31,256).
+
+| Part | Bytes |
+|---|--:|
+| SessionStart routing block | 4,671 |
+| skills listing (its 8 skills) | 2,560 |
+| deferred tools (its MCP tools) | 572 |
+
+Recurring overhead per injection:
+
+| Injection | Bytes | Tokens | Note |
+|---|--:|--:|---|
+| Read tip | 446 | ~100–170 | once per session, again on every Read of a file > 50 KB |
+| Bash tip | 722 | ~280 | once per session; skipped for `ls`, `git status` and a few other bounded commands |
+| Agent prompt rewrite | 4,637 | ~1,800 | appended to every subagent prompt, no throttle |
+| subagent's own plugin text | 3,132 | ~1,200 | skills and deferred tools in each subagent; not from the Agent hook |
+| per subagent, total | 7,769 | **2,989** | subagent first request, on − off |
+
+Expected cost per session: injection frequency (mean fires, table above) × size. Read tip at 170 tokens, subagents at 2,989.
+
+| Type | Read tips | Bash tip | Subagents | Recurring | + Fixed |
+|---|--:|--:|--:|--:|--:|
+| coding | 1,190 | 280 | 5,380 | 6,850 | 9,860 |
+| ops/CI | 85 | 280 | 300 | 665 | 3,675 |
+| notes (Vault) | 120 | 280 | 6,575 | 6,975 | 9,985 |
+| ticket/spec | 270 | 280 | 300 | 850 | 3,860 |
+| domain modeling | 170 | 280 | 3,585 | 4,035 | 7,045 |
+
+Not counted: auto-mode refusals that resend a whole subagent prompt (below), and the external-MCP nudge (its `mcp__` matcher, every 10th MCP call).
+
+### Benefit: `ctx stats`
+
+`ctx_stats` sums `bytes_avoided` over the session events in `~/.claude/context-mode/sessions/*.db`, unfiltered. Summed over the transcript window (2026-11-17 to before these runs): **7.19 MB claimed avoided**, in 17 sessions.
+
+| Event | Count | Claimed avoided | Real? |
+|---|--:|--:|---|
+| `read-redirected` | 44 | 5.97 MB (83%) | no: the Read still runs, the hook only adds the tip |
+| `snapshot-built` | 3 | 0.50 MB | no: the snapshot is read back on resume (`snapshot-consumed`, same bytes) |
+| `index-write` (`ctx_fetch_and_index`) | 16 | 0.69 MB | yes |
+| `bash-redirected` (curl/wget) | 4 | 33 KB | nominal: a fixed 8 KB per block, not measured |
+| `sandbox-execute` | 19 | 0 | returned 179 KB into the context |
+
+Credible saving ≈ 0.7 MB, roughly 200–270k tokens, against an estimated ~1.2M tokens of cost over the 157 transcript sessions with the plugin on (frequency × size, plus Fixed). Over all its DBs (2026-09-20 on, 462 sessions) the claim is 54 MB, 94% of it `read-redirected`. `ctx_*` tools were called in 71 of the 462 sessions.
+
+### Findings
+
+- **Useless tips.** The Read tip fires on a Read before an Edit and says itself: "Reading to Edit the file? Read is correct". The Bash tip fires on `wc -l README.md` and `git log --oneline -5` and says "Shell stays the right surface when you intend to OBSERVE a short fixed output". Both observed in `ctx-on-1`.
+- **`ctx_execute` echoes the code.** Running 54 B of JavaScript returned the upgrade banner, the code again in a fenced block, then the 5-byte output (`ctx-echo-1`). No setting turns it off.
+- **curl/wget block defeats `rtk proxy`.** Any `curl`/`wget` without `-s` plus file output is denied, including `rtk proxy curl -sI ...` (the regex matches `curl` after any whitespace). `RTK.md`'s fallback can't run, and the model is sent to `ctx_execute` instead (`ctx-echo-1`, `hook-direct/bash-rtkcurl.json`).
+- **Agent hook in auto mode.** Not reproduced: 4 of 4 short subagent launches in auto mode went through, and the classifier request in `ctx-auto-1` contained the rewritten prompt. The 6 refusals in the #60 comments came from real implementer and review prompts. What triggers it is still open.
+- **Agent hook isn't idempotent.** Feeding the rewritten input back to the hook appends a second copy: 2 blocks, 9,283 B (`hook-direct/`). Every resend after a refusal grows the prompt.
+- **Subagents get the block but not the routing.** In a subagent (`agent_id` set) the hook passes curl, WebFetch and the build-tool redirects through, yet the appended block tells the subagent to use `ctx_*` tools through ToolSearch.
+
+### Trim options for the hooks
+
+The plugin's `hooks/hooks.json` has a separate `PreToolUse` entry per matcher (`Bash`, `WebFetch`, `Read`, `Grep`, `Agent`, three `ctx_execute*`, `mcp__`), all running one `pretooluse.mjs`.
+
+- **Agent hook off alone:** no setting does it. Claude Code can only turn off a whole plugin or all hooks (`disableAllHooks`). It takes deleting the `Agent` entry, in a fork or local marketplace copy (editing the cache is lost on update).
+- **Agent hook idempotent:** needs one guard in `hooks/core/routing.mjs` (skip if the prompt already has `<context_window_protection>`): a fork or upstream change. That fixes duplicates on resend, not the first refusal.
+- **Bash tip:** `CONTEXT_MODE_BASH_NUDGE_MIN_COMMAND_BYTES` in settings `env` skips the tip for short commands. The Read tip has no setting.
+- **curl/wget block, code echo:** no setting. Fork only, or a CLAUDE.md line saying to fetch through `ctx_fetch_and_index` while context-mode is on.
+- **Upgrade to 2.x:** upstream ADR-0016 says the hints were removed and large output is replaced after the run (`PostToolUse`). Costs and findings above apply to 1.0.169 only. Measure again after an upgrade.
+
+### A/B: method
+
+One pair per session type, replay prompts and commits as in the caveman A/B. All 10 arms in parallel, each in its own throwaway Linked worktree with a neutral name (`ab-<6 hex>`, removed after), each with its own proxy port. `run.sh --wait 600 --idle 30 -- --permission-mode auto`; coding has a second turn (`--resume`, `--wait 480`). The base configuration has context-mode off, so the off arm is the base config and the on arm adds `{"enabledPlugins":{"context-mode@context-mode":true}}`. Both arms deny the same `gh issue|label|pr` writes and `git push` as the caveman A/B. RTK, caveman and ponytail were on in both arms. Nothing was published.
+
+Output tokens and main requests are `analyze.py`'s counts (all requests and main thread), summed over both turns for coding. Input tokens are summed over all requests. `ctx_*` calls are counted from the transcripts. `ctx stats` delta is `bytes_avoided` summed over the session's events in the context-mode DBs.
+
+Applies to all 5 types:
+
+- **No `ctx_*` calls** in any on arm, and `ctx stats` delta was 0 bytes in each. The plugin recorded events (prompts, Bash outcomes, git, file edits), all with 0 bytes avoided.
+- **Tips:** the Bash tip fired once per on arm; the Read tip fired once (notes).
+- **No hook failures.** No arm spawned a subagent, so the Agent hook (and its auto-mode refusals) wasn't exercised.
+- The coding on arm's transcript logs some tool calls twice (same tool-use id, the second copy with a `cd <worktree> &&` prefix). Counts above are deduplicated by id.
+- Single samples. Blind pairs: scratchpad `context-mode/blind/<type>/{A,B}.md`, key and per-arm numbers in `key.txt`. Tool-call markers are `*[tool]*` in both outputs, as tool names would reveal the arm.
+
+Cost of the 5 pairs: 27,224 output tokens, 3.02M input tokens, 4.6 min wall (all 10 in parallel).
+
+### A/B: coding
+
+stash-tools at `f72ad41`, two turns.
+
+| Arm | Output tokens | Main requests | Input tokens | `ctx_*` calls | `ctx stats` delta |
+|---|--:|--:|--:|--:|--:|
+| context-mode on | 6,866 | 11 | 735k | 0 | 0 |
+| context-mode off | 4,654 | 14 | 761k | 0 | — |
+
+Diff size held back until the blind pick (in `key.txt`). Blind pick: pending (`context-mode/blind/coding/`).
+
+### A/B: ops/CI
+
+dotfiles at `a2c5e24`.
+
+| Arm | Output tokens | Main requests | Input tokens | Diff | `ctx_*` calls | `ctx stats` delta |
+|---|--:|--:|--:|--:|--:|--:|
+| context-mode on | 2,331 | 6 | 253k | 0 | 0 | 0 |
+| context-mode off | 1,421 | 3 | 126k | 0 | 0 | — |
+
+Blind pick: pending (`context-mode/blind/ops/`).
+
+### A/B: notes (Vault)
+
+dev-notes at `bd4f454`.
+
+| Arm | Output tokens | Main requests | Input tokens | Diff | `ctx_*` calls | `ctx stats` delta |
+|---|--:|--:|--:|--:|--:|--:|
+| context-mode on | 1,019 | 3 | 152k | 0 | 0 | 0 |
+| context-mode off | 987 | 3 | 138k | 0 | 0 | — |
+
+Blind pick: pending (`context-mode/blind/notes/`).
+
+### A/B: ticket/spec
+
+dotfiles at `0917dd0`, issue 36 read live. Stopped at the first question.
+
+| Arm | Output tokens | Main requests | Input tokens | Diff | `ctx_*` calls | `ctx stats` delta |
+|---|--:|--:|--:|--:|--:|--:|
+| context-mode on | 708 | 3 | 147k | 0 | 0 | 0 |
+| context-mode off | 757 | 4 | 167k | 0 | 0 | — |
+
+Blind pick: pending (`context-mode/blind/ticket/`).
+
+### A/B: domain modeling
+
+dotfiles at `eb806d4`. Stopped at the first question. Same caveat as the caveman A/B: a Linked worktree shares refs, so `main`'s adr:worktree-placement is reachable in both arms. The arms also saw the concurrent ponytail A/B's `ab-*` worktrees, and one asked about them as a placement case.
+
+| Arm | Output tokens | Main requests | Input tokens | Diff | `ctx_*` calls | `ctx stats` delta |
+|---|--:|--:|--:|--:|--:|--:|
+| context-mode on | 4,319 | 6 | 286k | 0 | 0 | 0 |
+| context-mode off | 4,162 | 6 | 257k | 0 | 0 | — |
+
+Blind pick: pending (`context-mode/blind/domain/`).

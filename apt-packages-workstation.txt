@@ -8,3 +8,4 @@ wget
 unzip
 starship
 lazygit
+poppler-utils

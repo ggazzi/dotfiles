@@ -49,4 +49,14 @@ for profile in workstation devcontainer; do
         done < <(find "$src" \( -name '*.tmpl' -o -name .chezmoiignore \) ! -name .chezmoi.toml.tmpl -print0)
     done
 done
+
+# Scripts must not render the source path: chezmoi tracks a script by its rendered text,
+# so a path in it makes the script pending (and re-run) whenever the source is reached by
+# another path (the ~/.local/share/chezmoi symlink, --source ., a Linked worktree).
+while IFS= read -r -d '' t; do
+    if grep -n '{{[^}]*\.chezmoi\.sourceDir' "$t"; then
+        echo "FAIL ${t#"$src/"}: use \$CHEZMOI_SOURCE_DIR (set when the script runs), not .chezmoi.sourceDir"
+        status=1
+    fi
+done < <(find "$src" -name 'run_*.tmpl' -print0)
 exit "$status"

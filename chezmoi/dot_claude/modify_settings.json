@@ -7,10 +7,10 @@
 # Code rewrites it on every /plugin toggle, and most plugins differ per
 # Workstation, but a plugin whose on/off state has been decided is pinned so
 # it is the same everywhere. Resetting a pinned plugin toggled by hand prints
-# a warning on stderr; chezmoi shows it during `apply`, `diff` and `status`.
+# a warning on stderr; chezmoi (checked v2.75.1) shows it during `apply`, `diff` and `status`.
 set -eu
 
-# plugin@marketplace -> true/false. Empty while #39 measures the payload.
+# plugin@marketplace -> true/false. Empty while issue:trim-system-prompt-bloat#39 measures the payload.
 pins='{}'
 
 current=$(cat)

@@ -1,7 +1,8 @@
 #!/bin/sh
 # Merges tracked keys into ~/.claude/settings.json without clobbering
 # machine-local state (enabledPlugins, extraKnownMarketplaces, autoMode)
-# that Claude Code itself writes to this file.
+# that Claude Code itself writes to this file. Lists (permissions) and
+# skillOverrides are merged: entries Claude Code adds are kept.
 set -eu
 
 current=$(cat)
@@ -41,7 +42,7 @@ echo "$current" | jq '
     "NotebookEdit"
   ] | unique) |
   # Skill listing: loop/schedule front the denied scheduling tools; the rest are never used by the model
-  # but stay typable as /name. Merged so overrides set through /skills are kept.
+  # but stay typable as /name. Overrides set through /skills survive for other skills; these keys win.
   .skillOverrides = ((.skillOverrides // {}) + {
     "loop": "off",
     "schedule": "off",

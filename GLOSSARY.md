@@ -37,6 +37,20 @@ _Avoid_: activity (the vault's name for a reusable workflow step), session log, 
 A stretch of a session with no gap over 15 minutes between messages, written `HH:MM–HH:MM`. A window crossing midnight is split (`23:40–24:00`, `00:00–00:20`), and the entry goes in the Daily note of its last message.
 _Avoid_: span, pause (the old format's terms)
 
+## Claude Code
+
+**Recurring overhead**:
+Text a plugin or hook adds to a session after its first request, each time a prompt is sent or a tool is called (for example a reminder re-injected on every prompt, or a tip attached to every tool result). Counted separately from the tokens the work itself consumes.
+_Avoid_: working cost (also covers the work's own tokens), per-turn cost
+
+**Readable handle**:
+A `kind:slug` reference to a thing that a reader must recognize from the reference alone, typically a lasting one such as an issue, PR, ADR, plan or skill (`adr:worktree-placement`). The slug is a 2–4 word kebab of the title, or the filename stem without its numeric prefix. Issues and PRs keep their number: `issue:worktree-placement#37`. Things the reader sees with their context (commits, CI runs) keep their native ID.
+_Avoid_: handle (alone), ref (git ref), tag (git tag), ID
+
+**List label**:
+An all-caps prefix of up to three letters plus a number, naming an item of a list that lives only within one conversation (`Q3` for question 3, `OPT2` for option 2). Each label is unique within the conversation. Possible answers to a question get a letter (`Q3a`); a revised item gets a version (`Q3v2`).
+_Avoid_: ID, number
+
 ## Git
 
 **Main checkout**:
@@ -44,5 +58,5 @@ The original clone of a repository; the first entry in `git worktree list`.
 _Avoid_: main worktree, main repo (ambiguous with the `main` branch)
 
 **Linked worktree**:
-Any other checkout of the same repository, sharing the Main checkout's history and remotes. Placement: ADR 0003.
+Any other checkout of the same repository, sharing the Main checkout's history and remotes. Placement: adr:worktree-placement.
 _Avoid_: worktree (alone; git counts the Main checkout as a worktree too)

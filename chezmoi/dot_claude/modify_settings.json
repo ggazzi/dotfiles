@@ -24,8 +24,21 @@ echo "$current" | jq -r --argjson pins "$pins" '
   "claude settings: resetting plugin \(.key) from \($cur[.key]) to \(.value) (pinned in dotfiles)"
 ' >&2
 
-echo "$current" | jq --argjson pins "$pins" '
+# The Bash tool runs $SHELL (zsh) unless CLAUDE_CODE_SHELL names a bash/zsh path;
+# agents write bash idioms (0-based arrays), so pin bash 4+. macOS /bin/bash is 3.2.
+# None found: leave whatever is set.
+bash_path=
+# shellcheck disable=SC2016 # expanded by the candidate bash, not here
+for b in /opt/homebrew/bin/bash /usr/local/bin/bash /bin/bash /usr/bin/bash; do
+  if [ -x "$b" ] && "$b" -c '[ "${BASH_VERSINFO[0]}" -ge 4 ]' 2>/dev/null; then
+    bash_path=$b
+    break
+  fi
+done
+
+echo "$current" | jq --argjson pins "$pins" --arg bash "$bash_path" '
   (if $pins != {} then .enabledPlugins = ((.enabledPlugins // {}) + $pins) else . end) |
+  (if $bash != "" then .env.CLAUDE_CODE_SHELL = $bash else . end) |
   .hooks.PreToolUse = (.hooks.PreToolUse // []) |
   .hooks.SessionEnd = [{
     "hooks": [{
@@ -39,7 +52,14 @@ echo "$current" | jq --argjson pins "$pins" '
   } |
   .effortLevel = "medium" |
   .tui = "fullscreen" |
-  .agentPushNotifEnabled = true |
+  .agentPushNotifEnabled = false |
+  # Bare-name denies drop these tools from the request payload: plan mode, the question UI, phone pings.
+  .permissions.deny = ((.permissions.deny // []) + [
+    "EnterPlanMode",
+    "ExitPlanMode",
+    "AskUserQuestion",
+    "PushNotification"
+  ] | unique) |
   # Calendar writes reach other people; always ask. The connector is account-wide, so every repo needs this.
   .permissions.ask = ((.permissions.ask // []) + [
     "mcp__claude_ai_Google_Calendar__create_event",

@@ -11,8 +11,9 @@
 # a warning on stderr; chezmoi (checked v2.75.1) shows it during `apply`, `diff` and `status`.
 set -eu
 
-# plugin@marketplace -> true/false. Empty while issue:trim-system-prompt-bloat#39 measures the payload.
-pins='{}'
+# plugin@marketplace -> true/false, each with the issue that decided it:
+#   caveman@caveman: true. Kept global by owner decision in issue:evaluate-caveman#58.
+pins='{"caveman@caveman":true}'
 
 current=$(cat)
 if [ -z "$current" ]; then

@@ -4,16 +4,18 @@ set -euo pipefail
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 script="$(cd "$(dirname "$0")" && pwd)/chezmoi/dot_claude/modify_settings.json"
 
-input='{"enabledPlugins":{"a@m":false,"b@m":true},"autoMode":{"x":1}}'
+input='{"enabledPlugins":{"a@m":false,"b@m":true,"caveman@caveman":false},"autoMode":{"x":1}}'
 
-# Shipped pin list is empty: enabledPlugins passes through untouched, no warning.
+# Shipped pins: hand-flipped caveman is reset with a warning; other plugins and keys untouched.
 out=$(echo "$input" | sh "$script" 2>"$tmp/err")
-[ "$(echo "$out" | jq -c .enabledPlugins)" = '{"a@m":false,"b@m":true}' ] || { echo "FAIL: empty pins changed enabledPlugins: $out"; exit 1; }
-[ ! -s "$tmp/err" ] || { echo "FAIL: empty pins warned: $(cat "$tmp/err")"; exit 1; }
+[ "$(echo "$out" | jq -c .enabledPlugins)" = '{"a@m":false,"b@m":true,"caveman@caveman":true}' ] || { echo "FAIL: shipped pin not applied: $out"; exit 1; }
+[ "$(echo "$out" | jq -c .autoMode)" = '{"x":1}' ] || { echo "FAIL: autoMode changed: $out"; exit 1; }
+grep -q 'caveman@caveman.*false.*true' "$tmp/err" || { echo "FAIL: no reset warning for caveman: $(cat "$tmp/err")"; exit 1; }
 
-# Temporary pin: hand-flipped a@m is reset with a warning; b@m and other keys untouched.
-grep -q "^pins='{}'$" "$script" || { echo "FAIL: pin list line not found"; exit 1; }
-sed "s/^pins='{}'$/pins='{\"a@m\":true,\"c@m\":false}'/" "$script" >"$tmp/pinned"
+# Pin list swapped for a test one: hand-flipped a@m is reset with a warning; b@m and other keys untouched.
+grep -q "^pins='.*'$" "$script" || { echo "FAIL: pin list line not found"; exit 1; }
+sed "s/^pins='.*'$/pins='{\"a@m\":true,\"c@m\":false}'/" "$script" >"$tmp/pinned"
+input='{"enabledPlugins":{"a@m":false,"b@m":true},"autoMode":{"x":1}}'
 out=$(echo "$input" | sh "$tmp/pinned" 2>"$tmp/err")
 [ "$(echo "$out" | jq -c .enabledPlugins)" = '{"a@m":true,"b@m":true,"c@m":false}' ] || { echo "FAIL: pins not applied: $out"; exit 1; }
 [ "$(echo "$out" | jq -c .autoMode)" = '{"x":1}' ] || { echo "FAIL: autoMode changed: $out"; exit 1; }

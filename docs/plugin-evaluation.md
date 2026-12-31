@@ -106,7 +106,27 @@ Replay notes:
 
 ## caveman
 
-Status: cost measured. A/B pairs done for all 5 session types; coding pick: caveman off. Other picks pending. No recommendation yet.
+Status: done. Recommendation: drop. Decision (owner, 2026-12-31): keep global, pinned in `modify_settings.json`.
+
+| Type | Blind pick | Output tokens, on / off |
+|---|---|--:|
+| coding | off | 6,793 / 4,488 |
+| ops/CI | tie | 1,313 / 1,094 |
+| notes (Vault) | on | 885 / 869 |
+| ticket/spec | on | 585 / 768 |
+| domain modeling | off | 3,021 / 3,657 |
+| **total** | 2 on, 2 off, 1 tie | **12,597 / 10,876 (+16%)** |
+
+Findings:
+
+- No consistent quality benefit: picks split 2–2 with a tie, one sample per type.
+- No output saving: caveman on wrote 16% more output tokens in total, mostly from coding (it took a longer path there). It saved tokens in 2 of 5 types.
+- Cost: ~2k tokens per session (Fixed ~1.9k + Recurring ~0.1–0.4k), every session.
+- The cavecrew-reviewer gap noted on #58 stays.
+
+Recommendation: drop. ~2k tokens per session buys no measured benefit in quality or output length.
+
+Decision (owner, 2026-12-31): keep global. Pinned `caveman@caveman: true` in `chezmoi/dot_claude/modify_settings.json` so it is the same on every Workstation. No proxy check for the decision: keeping removes nothing, so the payload is the `caveman-on-1` run above.
 
 ### Cost
 
@@ -159,7 +179,7 @@ dotfiles at `a2c5e24` (main before the source session).
 | caveman on | 1,313 | 3 | 124k | 0 |
 | caveman off | 1,094 | 3 | 113k | 0 |
 
-Blind pick: pending (`caveman/blind/ops/`).
+Blind pick: tie (`caveman/blind/ops/`).
 
 #### A/B: notes (Vault)
 
@@ -170,7 +190,7 @@ dev-notes at `bd4f454` (before the source session and before the Vault's plugin 
 | caveman on | 885 | 3 | 137k | 0 |
 | caveman off | 869 | 3 | 130k | 0 |
 
-Blind pick: pending (`caveman/blind/notes/`).
+Blind pick: caveman on (`caveman/blind/notes/`).
 
 #### A/B: ticket/spec
 
@@ -181,7 +201,7 @@ dotfiles at `0917dd0`. Issue 36 is read live from GitHub, in its current state.
 | caveman on | 585 | 3 | 134k | 0 |
 | caveman off | 768 | 3 | 126k | 0 |
 
-Blind pick: pending (`caveman/blind/ticket/`).
+Blind pick: caveman on (`caveman/blind/ticket/`).
 
 #### A/B: domain modeling
 
@@ -192,6 +212,6 @@ dotfiles at `eb806d4` (main before the source session, before adr:worktree-place
 | caveman on | 3,021 | 4 | 183k | 0 |
 | caveman off | 3,657 | 6 | 254k | 0 |
 
-Blind pick: pending (`caveman/blind/domain/`).
+Blind pick: caveman off (`caveman/blind/domain/`).
 
 Cost of the 4 pairs: 12,192 output tokens, 1.20M input tokens, 2.3 min wall (all 8 in parallel, ~100–140 s per arm). A first attempt was thrown away: every arm got the same proxy port, so its logs mixed sessions (~9.7k output and ~1.2M input tokens logged before the proxy died). Single samples again. The ops/CI arms also noticed the sibling `ab-*` worktrees and guessed they were in an A/B run.

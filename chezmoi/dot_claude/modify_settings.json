@@ -2,12 +2,27 @@
 # Merges tracked keys into ~/.claude/settings.json without clobbering
 # machine-local state (enabledPlugins, extraKnownMarketplaces, autoMode)
 # that Claude Code itself writes to this file.
+#
+# enabledPlugins is machine-local except for plugins listed in $pins: Claude
+# Code rewrites it on every /plugin toggle, and most plugins differ per
+# Workstation, but a plugin whose on/off state has been decided is pinned so
+# it is the same everywhere. Resetting a pinned plugin toggled by hand prints
+# a warning on stderr; chezmoi (checked v2.75.1) shows it during `apply`, `diff` and `status`.
 set -eu
+
+# plugin@marketplace -> true/false. Empty while issue:trim-system-prompt-bloat#39 measures the payload.
+pins='{}'
 
 current=$(cat)
 if [ -z "$current" ]; then
   current='{}'
 fi
+
+echo "$current" | jq -r --argjson pins "$pins" '
+  (.enabledPlugins // {}) as $cur | $pins | to_entries[] |
+  select(.key as $k | $cur | has($k)) | select($cur[.key] != .value) |
+  "claude settings: resetting plugin \(.key) from \($cur[.key]) to \(.value) (pinned in dotfiles)"
+' >&2
 
 # The Bash tool runs $SHELL (zsh) unless CLAUDE_CODE_SHELL names a bash/zsh path;
 # agents write bash idioms (0-based arrays), so pin bash 4+. macOS /bin/bash is 3.2.
@@ -21,7 +36,8 @@ for b in /opt/homebrew/bin/bash /usr/local/bin/bash /bin/bash /usr/bin/bash; do
   fi
 done
 
-echo "$current" | jq --arg bash "$bash_path" '
+echo "$current" | jq --argjson pins "$pins" --arg bash "$bash_path" '
+  (if $pins != {} then .enabledPlugins = ((.enabledPlugins // {}) + $pins) else . end) |
   (if $bash != "" then .env.CLAUDE_CODE_SHELL = $bash else . end) |
   .hooks.PreToolUse = (.hooks.PreToolUse // []) |
   .hooks.SessionEnd = [{

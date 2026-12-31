@@ -1,0 +1,53 @@
+{{ if not .devcontainer -}}
+{{- $wsl := and (eq .chezmoi.os "linux") (contains "microsoft" (lower .chezmoi.kernel.osrelease)) -}}
+#!/usr/bin/env bash
+# Installs Vollkorn and Nunito Sans (variable, regular + italic) from google/fonts,
+# used by the Obsidian vault's theme.
+# run_once_ + this pinned commit: chezmoi re-runs only when VERSION changes.
+set -euo pipefail
+
+VERSION="d50d12f162efc7bde4ce60f64b03949c56c9f317"
+FILES=(
+    "vollkorn/Vollkorn[wght].ttf"
+    "vollkorn/Vollkorn-Italic[wght].ttf"
+    "nunitosans/NunitoSans[YTLC,opsz,wdth,wght].ttf"
+    "nunitosans/NunitoSans-Italic[YTLC,opsz,wdth,wght].ttf"
+)
+
+{{ if eq .chezmoi.os "darwin" -}}
+DEST="$HOME/Library/Fonts"
+{{ else -}}
+DEST="$HOME/.local/share/fonts"
+{{ end -}}
+MARKER="$DEST/.google-fonts-version"
+
+mkdir -p "$DEST"
+
+if [[ ! -f "$MARKER" || "$(cat "$MARKER")" != "$VERSION" ]]; then
+    for f in "${FILES[@]}"; do
+        # -g: the brackets in the file names are literal, not curl globs.
+        curl -fsSLg -o "$DEST/$(basename "$f")" \
+            "https://raw.githubusercontent.com/google/fonts/${VERSION}/ofl/${f}"
+    done
+
+    {{ if ne .chezmoi.os "darwin" -}}
+    fc-cache -f "$DEST"
+    {{ end -}}
+
+    echo "$VERSION" > "$MARKER"
+fi
+{{- if $wsl }}
+
+# Windows-native apps (Obsidian) can't see WSL fonts: install per-user into
+# the Windows profile (no admin needed). FiraCode is pushed by install-nerd-font.
+cd /mnt/c  # avoids cmd.exe's UNC-path warning
+WINFONTS="$(wslpath "$(cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r')")/Microsoft/Windows/Fonts"
+mkdir -p "$WINFONTS"
+for f in "${FILES[@]}"; do
+    name="$(basename "$f")"
+    cp "$DEST/$name" "$WINFONTS/$name"
+    reg.exe add 'HKCU\Software\Microsoft\Windows NT\CurrentVersion\Fonts' \
+        /v "${name%.ttf} (TrueType)" /t REG_SZ /d "$(wslpath -w "$WINFONTS/$name")" /f >/dev/null
+done
+{{- end }}
+{{ end -}}

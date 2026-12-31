@@ -20,6 +20,10 @@ _Avoid_: container (too broad), codespace (one Devcontainer Host's name for it)
 The editor or service that creates a Devcontainer and runs the dotfiles bootstrap inside it: VS Code, the devcontainer CLI, Codespaces, or Zed.
 _Avoid_: host (alone)
 
+**Vault**:
+My Obsidian vault of professional notes, the repo `ggazzi/dev-notes`. Its local path on each Workstation is chezmoi's `obsidianVault` data value (`chezmoi data`). Its scripts and skills rely on tools the dotfiles install.
+_Avoid_: notes repo, Obsidian (alone)
+
 **Daily note**:
 The Obsidian note for one day (`Daily/YYYY-MM-DD.md` in the vault), where I capture what happened that day.
 _Avoid_: journal, daily page

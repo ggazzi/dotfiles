@@ -9,7 +9,20 @@ if [ -z "$current" ]; then
   current='{}'
 fi
 
-echo "$current" | jq '
+# The Bash tool runs $SHELL (zsh) unless CLAUDE_CODE_SHELL names a bash/zsh path;
+# agents write bash idioms (0-based arrays), so pin bash 4+. macOS /bin/bash is 3.2.
+# None found: leave whatever is set.
+bash_path=
+# shellcheck disable=SC2016 # expanded by the candidate bash, not here
+for b in /opt/homebrew/bin/bash /usr/local/bin/bash /bin/bash /usr/bin/bash; do
+  if [ -x "$b" ] && "$b" -c '[ "${BASH_VERSINFO[0]}" -ge 4 ]' 2>/dev/null; then
+    bash_path=$b
+    break
+  fi
+done
+
+echo "$current" | jq --arg bash "$bash_path" '
+  (if $bash != "" then .env.CLAUDE_CODE_SHELL = $bash else . end) |
   .hooks.PreToolUse = (.hooks.PreToolUse // []) |
   .hooks.SessionEnd = [{
     "hooks": [{

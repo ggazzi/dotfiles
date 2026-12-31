@@ -32,6 +32,7 @@ brew "proto"
 
 # agentic tools
 brew "rtk"
+brew "poppler" # pdftoppm for Read(pages=...), pdftotext per global CLAUDE.md
 
 # GUI apps previously installed via `homebrew.enable = true` cask management —
 # populate the rest of this list from `brew bundle dump` at implementation time.

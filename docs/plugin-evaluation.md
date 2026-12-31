@@ -304,7 +304,7 @@ All 10 arms: 29,849 output tokens, 2.92M input tokens, 5.1 min wall (in parallel
 
 ## context-mode
 
-issue:evaluate-context-mode#60. Version 1.0.169 (upstream is at 2.2.25, a rewrite). Measured 2026-12-31, same sitting, RTK on in both arms. A/B replays: **pending** (owner gate). No recommendation yet.
+issue:evaluate-context-mode#60. Version 1.0.169 (upstream is at 2.2.25, a rewrite). Measured 2026-12-31, same sitting, RTK on in both arms. A/B replays: run for all 5 types (below), blind picks pending. No recommendation yet.
 
 Runs (scratchpad `runs/`): `ctx-off-1` vs `ctx-on-1` (one probe prompt: Read a file to edit later, `wc -l`, `curl -sI`, one subagent), `ctx-echo-1` (`ctx_execute` + `rtk proxy curl`), `ctx-auto-1`/`ctx-auto-2` (4 subagent launches in auto mode). Settings `settings/ctx-on.json` = `{"enabledPlugins":{"context-mode@context-mode":true}}` vs `base.json`. The hook was also run by hand on crafted inputs (`context-mode/hook-direct/`).
 
@@ -372,3 +372,74 @@ The plugin's `hooks/hooks.json` has a separate `PreToolUse` entry per matcher (`
 - **Bash tip:** `CONTEXT_MODE_BASH_NUDGE_MIN_COMMAND_BYTES` in settings `env` skips the tip for short commands. The Read tip has no setting.
 - **curl/wget block, code echo:** no setting. Fork only, or a CLAUDE.md line saying to fetch through `ctx_fetch_and_index` while context-mode is on.
 - **Upgrade to 2.x:** upstream ADR-0016 says the hints were removed and large output is replaced after the run (`PostToolUse`). Costs and findings above apply to 1.0.169 only. Measure again after an upgrade.
+
+### A/B: method
+
+One pair per session type, replay prompts and commits as in the caveman A/B. All 10 arms in parallel, each in its own throwaway Linked worktree with a neutral name (`ab-<6 hex>`, removed after), each with its own proxy port. `run.sh --wait 600 --idle 30 -- --permission-mode auto`; coding has a second turn (`--resume`, `--wait 480`). The base configuration has context-mode off, so the off arm is the base config and the on arm adds `{"enabledPlugins":{"context-mode@context-mode":true}}`. Both arms deny the same `gh issue|label|pr` writes and `git push` as the caveman A/B. RTK, caveman and ponytail were on in both arms. Nothing was published.
+
+Output tokens and main requests are `analyze.py`'s counts (all requests and main thread), summed over both turns for coding. Input tokens are summed over all requests. `ctx_*` calls are counted from the transcripts. `ctx stats` delta is `bytes_avoided` summed over the session's events in the context-mode DBs.
+
+Applies to all 5 types:
+
+- **No `ctx_*` calls** in any on arm, and `ctx stats` delta was 0 bytes in each. The plugin recorded events (prompts, Bash outcomes, git, file edits), all with 0 bytes avoided.
+- **Tips:** the Bash tip fired once per on arm; the Read tip fired once (notes).
+- **No hook failures.** No arm spawned a subagent, so the Agent hook (and its auto-mode refusals) wasn't exercised.
+- The coding on arm's transcript logs some tool calls twice (same tool-use id, the second copy with a `cd <worktree> &&` prefix). Counts above are deduplicated by id.
+- Single samples. Blind pairs: scratchpad `context-mode/blind/<type>/{A,B}.md`, key and per-arm numbers in `key.txt`. Tool-call markers are `*[tool]*` in both outputs, as tool names would reveal the arm.
+
+Cost of the 5 pairs: 27,224 output tokens, 3.02M input tokens, 4.6 min wall (all 10 in parallel).
+
+### A/B: coding
+
+stash-tools at `f72ad41`, two turns.
+
+| Arm | Output tokens | Main requests | Input tokens | `ctx_*` calls | `ctx stats` delta |
+|---|--:|--:|--:|--:|--:|
+| context-mode on | 6,866 | 11 | 735k | 0 | 0 |
+| context-mode off | 4,654 | 14 | 761k | 0 | — |
+
+Diff size held back until the blind pick (in `key.txt`). Blind pick: pending (`context-mode/blind/coding/`).
+
+### A/B: ops/CI
+
+dotfiles at `a2c5e24`.
+
+| Arm | Output tokens | Main requests | Input tokens | Diff | `ctx_*` calls | `ctx stats` delta |
+|---|--:|--:|--:|--:|--:|--:|
+| context-mode on | 2,331 | 6 | 253k | 0 | 0 | 0 |
+| context-mode off | 1,421 | 3 | 126k | 0 | 0 | — |
+
+Blind pick: pending (`context-mode/blind/ops/`).
+
+### A/B: notes (Vault)
+
+dev-notes at `bd4f454`.
+
+| Arm | Output tokens | Main requests | Input tokens | Diff | `ctx_*` calls | `ctx stats` delta |
+|---|--:|--:|--:|--:|--:|--:|
+| context-mode on | 1,019 | 3 | 152k | 0 | 0 | 0 |
+| context-mode off | 987 | 3 | 138k | 0 | 0 | — |
+
+Blind pick: pending (`context-mode/blind/notes/`).
+
+### A/B: ticket/spec
+
+dotfiles at `0917dd0`, issue 36 read live. Stopped at the first question.
+
+| Arm | Output tokens | Main requests | Input tokens | Diff | `ctx_*` calls | `ctx stats` delta |
+|---|--:|--:|--:|--:|--:|--:|
+| context-mode on | 708 | 3 | 147k | 0 | 0 | 0 |
+| context-mode off | 757 | 4 | 167k | 0 | 0 | — |
+
+Blind pick: pending (`context-mode/blind/ticket/`).
+
+### A/B: domain modeling
+
+dotfiles at `eb806d4`. Stopped at the first question. Same caveat as the caveman A/B: a Linked worktree shares refs, so `main`'s adr:worktree-placement is reachable in both arms. The arms also saw the concurrent ponytail A/B's `ab-*` worktrees, and one asked about them as a placement case.
+
+| Arm | Output tokens | Main requests | Input tokens | Diff | `ctx_*` calls | `ctx stats` delta |
+|---|--:|--:|--:|--:|--:|--:|
+| context-mode on | 4,319 | 6 | 286k | 0 | 0 | 0 |
+| context-mode off | 4,162 | 6 | 257k | 0 | 0 | — |
+
+Blind pick: pending (`context-mode/blind/domain/`).

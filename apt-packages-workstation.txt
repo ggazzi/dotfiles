@@ -8,3 +8,5 @@ wget
 unzip
 starship
 lazygit
+pre-commit
+shellcheck

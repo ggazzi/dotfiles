@@ -91,6 +91,18 @@ live while the container is still configuring:
 `install.sh` is safe to re-run. `sub` (and so `dev`) is skipped on aarch64
 containers: there's no prebuilt binary.
 
+## Checks
+
+`.pre-commit-config.yaml` runs shellcheck, renders every chezmoi template for
+both Profiles on both OSes (`check-templates.sh`) and runs every `test-*.sh`. CI runs it on
+each push and PR; to run it on commit too, once per clone:
+
+```sh
+pre-commit install
+```
+
+These checks don't replace a real apply: ordering and install-time bugs only show there.
+
 ## Verification before a real apply
 
 Two checks, per the plan's R14:

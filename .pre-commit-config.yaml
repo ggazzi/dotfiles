@@ -1,0 +1,30 @@
+# Guardrails, run on commit (after `pre-commit install`) and in CI (.github/workflows/check.yml).
+# Hooks use the system's shellcheck and chezmoi (both in the Brewfile).
+# No shfmt: it rewrites the one-line `|| { ...; exit 1; }` guards these scripts use.
+repos:
+  - repo: local
+    hooks:
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck
+        language: system
+        types: [shell]
+        exclude: \.tmpl$ # rendered and linted by check-templates.sh
+      # A shell script whose .json name hides it from `types: [shell]`.
+      - id: shellcheck-modify-scripts
+        name: shellcheck (modify_ scripts)
+        entry: shellcheck
+        language: system
+        files: ^chezmoi/dot_claude/modify_settings\.json$
+      - id: chezmoi-templates
+        name: render chezmoi templates (both Profiles)
+        entry: ./check-templates.sh
+        language: system
+        pass_filenames: false
+        files: ^(chezmoi/|Brewfile$|apt-packages.*\.txt$|check-templates\.sh$)
+      - id: tests
+        name: test-*.sh
+        entry: sh -c 'for t in ./test-*.sh; do echo "$t"; bash "$t" || exit 1; done'
+        language: system
+        pass_filenames: false
+        always_run: true

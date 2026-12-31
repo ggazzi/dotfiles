@@ -30,6 +30,10 @@ cask "zed"
 # toolchain manager (ADR 0002)
 brew "proto"
 
+# repo checks (.pre-commit-config.yaml)
+brew "pre-commit"
+brew "shellcheck"
+
 # agentic tools
 brew "rtk"
 brew "poppler" # pdftoppm for Read(pages=...), pdftotext per global CLAUDE.md

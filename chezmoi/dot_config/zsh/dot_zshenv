@@ -1,0 +1,5 @@
+# Terminal shells read this after ~/.zshenv (which sets ZDOTDIR). Child zsh that
+# inherit ZDOTDIR, like Claude Code's Bash tool, read only this one, skipping
+# ~/.zshenv. Keep it to agent-shell options only.
+# Claude Code: pass unmatched globs through (e.g. grep --include=*) instead of aborting.
+[[ -n $CLAUDECODE ]] && unsetopt nomatch

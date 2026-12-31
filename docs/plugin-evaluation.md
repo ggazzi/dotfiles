@@ -6,7 +6,7 @@ Terms: **Fixed overhead** and **Recurring overhead** as in GLOSSARY.md.
 
 ## Method
 
-- **Exact cost: the proxy.** The logging proxy from issue:measure-baseline#41, run from the scratchpad, never from a repo. Interactive sessions only: `claude -p` skips the connectors and reads ~14k tokens low. The harness is `tools/claude-overhead/` (see its README). `run.sh` runs one session with a `--settings` file, the plugin's on/off state set there and nothing applied. `analyze.py A B` diffs two runs.
+- **Exact cost: the proxy.** The logging proxy from issue:measure-baseline#41, run from the scratchpad, never from a repo. Interactive sessions only: `claude -p` skips the connectors and reads ~14k tokens low. The harness is `tools/claude-overhead/` (see its README). `run.sh` runs one session with a `--settings` file, the plugin's on/off state set there and nothing applied. `analyze.py A B` diffs two runs and totals output tokens per run (main thread, subagents, housekeeping); `--subagent N` does the same for a subagent thread.
   - Fixed overhead delta: first main request with the plugin on, minus off, in the same sitting (runs drift 100–400 tokens between sessions).
   - Recurring overhead: the parts injected after the first request, read from the last request of an A/B run, by kind (per prompt, per tool call), with token deltas per request.
 - **Frequency: the transcripts.** `count-injections.py` reads `~/.claude/projects` and counts each recurring injection per session, by session type. The counts only scale the proxy's per-injection sizes, so they are never used for sizes themselves.

@@ -1,14 +1,14 @@
 #!/usr/bin/env expect
-# expect session.exp <dir> <ttylog> <port> <prompt-file|-> <wait-secs> [claude args...]
+# expect session.exp <dir> <ttylog> <port> <prompt-file|-> <wait-secs> <idle-secs> [claude args...]
 # Drives an interactive Claude Code session (never -p: print mode reads low).
-lassign $argv dir out port promptfile wait
+lassign $argv dir out port promptfile wait idle
 cd $dir
 set env(ANTHROPIC_BASE_URL) http://127.0.0.1:$port
 set env(LOG_WORK_AUTO) 1
 set stty_init "rows 200 cols 160"
 log_user 0
 log_file -noappend $out
-spawn claude {*}[lrange $argv 5 end]
+spawn claude {*}[lrange $argv 6 end]
 # Waits are `expect -timeout N eof`, not sleep, or log_file captures nothing.
 expect -timeout 25 eof            ;# let MCP servers and connectors connect
 if {$promptfile eq "-"} {
@@ -18,7 +18,11 @@ if {$promptfile eq "-"} {
     send "\x1b\[200~$text\x1b\[201~"  ;# bracketed paste keeps newlines from submitting
 }
 expect -timeout 2 eof; send "\r"
-expect -timeout $wait eof
+# The TUI redraws (spinner) while the model or a tool works; a silent tty means idle.
+set deadline [expr {[clock seconds] + $wait}]
+while {[clock seconds] < $deadline} {
+    expect -timeout [expr {min($idle, $deadline - [clock seconds])}] -re {.+} {} timeout break eof break
+}
 send "/context"; expect -timeout 2 eof; send "\r"
 expect -timeout 15 eof
 send "\x03"; expect -timeout 1 eof; send "\x03"; expect -timeout 3 eof

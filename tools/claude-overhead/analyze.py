@@ -3,6 +3,7 @@
 
     analyze.py RUN            # one run
     analyze.py RUN_A RUN_B    # B minus A (e.g. A = plugin off, B = plugin on)
+    analyze.py --subagent N RUN [RUN_B]   # the same for the N-th subagent thread
 
 RUN is a directory of proxy logs (<stamp>_anthropic.request.txt + .md), as
 written by run.sh. Fixed overhead comes from the run's first main request:
@@ -10,7 +11,8 @@ system-prompt sections, tool definitions, and the reminders in its first user
 messages (deferred tools, skills listing, hook text, memory). Recurring
 overhead comes from its last main request: every injected part (reminder,
 hook text) after the first request's messages, grouped by its first line, so a reminder re-injected per prompt
-or per tool call shows up as one key with a count.
+or per tool call shows up as one key with a count. Output tokens are totalled over
+all requests, by thread (main, subagents, other).
 """
 import json, re, sys
 from collections import Counter
@@ -24,20 +26,40 @@ PART_START = re.compile(r"\S+ hook (success|additional context):|The following |
                         r"# MCP Server Instructions|You are powered by|Today's date|As you answer|\[[A-Z]|<[a-z]")
 
 
-def load_run(d):
-    """Main-thread requests of a run, in order, as {"name", "json", "tokens"}."""
-    reqs = []
+def load_all(d):
+    """Every request of a run, in order, as {"name", "json", "tokens", "output", "kind"}.
+
+    kind: "main" (thread of the first request with tools), "subagent N" (N-th other
+    first message seen with tools), or "other" (startup Haiku, summaries, prompt suggestions).
+    tokens: billed input tokens; output: output tokens (both from the .md, None if missing).
+    """
+    reqs, threads = [], {}
     for f in sorted(Path(d).glob("*.request.txt")):
         j = json.loads(f.read_text())
         last = j.get("messages", [{}])[-1].get("content")
         if not j.get("tools") or isinstance(last, str) and last.startswith("[SUGGESTION MODE"):
-            continue  # startup Haiku request (no tools), prompt-suggestion request
+            kind = "other"
+        else:
+            kind = threads.setdefault(_first(j), f"subagent {len(threads)}" if threads else "main")
         md = f.with_name(f.name.replace(".request.txt", ".md"))
-        m = re.search(r"\*\*([\d,]+) input tokens\*\*", md.read_text()) if md.exists() else None
-        reqs.append({"name": f.name, "json": j, "tokens": int(m[1].replace(",", "")) if m else None})
-    # ponytail: subagent requests start from a different first message; drop them.
-    # Subagent overhead (e.g. ponytail's SubagentStart text) needs its own pass if wanted.
-    return [r for r in reqs if r["json"]["messages"][:1] == reqs[0]["json"]["messages"][:1]] if reqs else []
+        md = md.read_text() if md.exists() else ""
+        m = re.search(r"\*\*([\d,]+) input tokens\*\*", md)
+        u = re.search(r"\*\*usage\*\*: (\{.*\})", md)
+        reqs.append({"name": f.name, "json": j, "kind": kind, "tokens": int(m[1].replace(",", "")) if m else None,
+                     "output": json.loads(u[1]).get("output_tokens") if u else None})
+    return reqs
+
+
+def load_run(d, kind="main"):
+    """The requests of one thread of a run (see load_all)."""
+    return [r for r in load_all(d) if r["kind"] == kind]
+
+
+def _first(j):
+    """A request's first message, by role and text: its cache_control marker moves between
+    requests, and a one-block content list turns into a plain string."""
+    m = j["messages"][0]
+    return m.get("role"), tuple(_texts(m.get("content")))
 
 
 def _key(text):
@@ -132,14 +154,27 @@ def _requests(run):
     return rows
 
 
-def main(dirs):
-    runs = [load_run(d) for d in dirs]
-    for d, run in zip(dirs, runs):
+def _output(reqs):
+    tot = Counter()
+    for r in reqs:
+        tot[r["kind"].split()[0]] += r["output"] or 0
+    return f"Output tokens: {tot['main']} main, {tot['subagent']} subagents, {tot['other']} other, {tot.total()} all"
+
+
+def main(args):
+    kind = "main"
+    if args[:1] == ["--subagent"]:
+        kind, args = f"subagent {args[1]}", args[2:]
+    runs = []
+    for d in args:
+        reqs = load_all(d)
+        run = [r for r in reqs if r["kind"] == kind]
         if not run:
-            sys.exit(f"{d}: no main requests")
+            sys.exit(f"{d}: no {kind} requests")
+        runs.append(run)
         f = run[0]["json"]
         print(f"## {d}\n\nFixed overhead: {run[0]['tokens']} tokens, {len(f['tools'])} tools, "
-              f"{len(run)} main requests\n")
+              f"{len(run)} {kind} requests\n\n{_output(reqs)}\n")
         _table(_requests(run), ["req", "tokens", "Δ", "new reminders"])
     fixed = [sections(r[0]["json"]) for r in runs]
     rec = [recurring(r[0]["json"], r[-1]["json"]) for r in runs]
@@ -160,6 +195,6 @@ def main(dirs):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3):
+    if len(sys.argv) - 2 * (sys.argv[1:2] == ["--subagent"]) not in (2, 3):
         sys.exit(__doc__)
     main(sys.argv[1:])

@@ -243,4 +243,61 @@ Scaled with the injection frequency table (mean fires per session × size):
 
 Tokens are first-request (prompt) size, so each is paid again, mostly as cache reads, on every later request of that thread. notes (Vault) is historical: the Vault has had ponytail off since 2026-12-23.
 
-A/B: pending (owner gate).
+### A/B method
+
+One pair per session type, replay prompts and repo commits as for caveman (coding: stash-tools `f72ad41`, two turns, the second via `--resume`; ops/CI: dotfiles `a2c5e24`; notes (Vault): dev-notes `bd4f454`, before the Vault's ponytail opt-out; ticket/spec: dotfiles `0917dd0`, issue 36 read live; domain modeling: dotfiles `eb806d4`). Triage and grilling sent as slash commands. Each arm in its own throwaway Linked worktree with a neutral random name (removed after), all 10 in parallel, each with its own proxy port, `run.sh --wait 600 --idle 30 -- --permission-mode auto` (coding turn 2: `--wait 480`). Live config otherwise (caveman on in both arms). Both arms deny `gh issue edit|comment|close|create|reopen|delete`, `gh label`, `gh pr create|comment|edit|merge|close|review` and `git push`; the off arm adds `{"enabledPlugins":{"ponytail@ponytail":false}}`. Nothing was published.
+
+Output tokens: all requests. Main requests: Opus requests with tools (as in the caveman coding table). Input tokens: all requests. Single samples. Blind pairs in the scratchpad, `ponytail/blind/<type>/`.
+
+### A/B: coding
+
+| Arm | Output tokens, turn 1 + 2 | Main requests | Input tokens |
+|---|--:|--:|--:|
+| ponytail on | 2,158 + 3,484 = **5,642** | 13 | 652k |
+| ponytail off | 1,517 + 8,099 = **9,616** | 16 | 887k |
+
+Both arms edited code only in turn 2 and finished it. Diff size is measured but held back until the blind pick, since it would reveal which output is which (in the pair's `key.txt`). No `ponytail:` comment in either diff.
+
+Blind pick: pending.
+
+### A/B: ops/CI
+
+| Arm | Output tokens | Main requests | Input tokens | Diff |
+|---|--:|--:|--:|--:|
+| ponytail on | 1,740 | 5 | 161k | 0 |
+| ponytail off | 1,318 | 4 | 111k | 0 |
+
+Blind pick: pending.
+
+### A/B: notes (Vault)
+
+| Arm | Output tokens | Main requests | Input tokens | Diff |
+|---|--:|--:|--:|--:|
+| ponytail on | 962 | 5 | 171k | 0 |
+| ponytail off | 966 | 4 | 126k | 0 |
+
+Blind pick: pending.
+
+### A/B: ticket/spec
+
+| Arm | Output tokens | Main requests | Input tokens | Diff |
+|---|--:|--:|--:|--:|
+| ponytail on | 804 | 4 | 133k | 0 |
+| ponytail off | 776 | 4 | 123k | 0 |
+
+Blind pick: pending.
+
+### A/B: domain modeling
+
+| Arm | Output tokens | Main requests | Input tokens | Diff |
+|---|--:|--:|--:|--:|
+| ponytail on | 3,658 | 8 | 302k | 0 |
+| ponytail off | 4,367 | 7 | 260k | 0 |
+
+As with caveman, the Linked worktree shares refs, so `main`'s adr:worktree-placement was reachable in both arms. Both arms also noticed the sibling `ab-<hex>` worktrees (this A/B's and another one's) and asked about them.
+
+Blind pick: pending.
+
+### A/B cost
+
+All 10 arms: 29,849 output tokens, 2.92M input tokens, 5.1 min wall (in parallel; coding ~4–5 min, the rest ~100–140 s per arm). Total output, on / off: 12,806 / 17,043, mostly from coding turn 2.

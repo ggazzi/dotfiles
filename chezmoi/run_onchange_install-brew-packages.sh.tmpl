@@ -5,5 +5,7 @@
 # Brewfile hash: {{ include "../Brewfile" | sha256sum }}
 set -euo pipefail
 
-brew bundle --file="{{ .chezmoi.sourceDir }}/../Brewfile"
+# Path from chezmoi's env, not .chezmoi.sourceDir: a rendered path would change
+# the script's text (and re-run it) whenever the source is reached by another path.
+brew bundle --file="$CHEZMOI_SOURCE_DIR/../Brewfile"
 {{ end -}}

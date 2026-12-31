@@ -18,8 +18,10 @@ $sudo apt-get update
 # Every package here must be genuinely installable -- one apt-get call, so a
 # regression (a package dropped from Ubuntu's repos) fails the whole script
 # instead of silently skipping just that package. sed strips the lists' comments.
+# Paths from chezmoi's env, not .chezmoi.sourceDir: a rendered path would change
+# the script's text (and re-run it) whenever the source is reached by another path.
 # shellcheck disable=SC2046 # splitting the list into one argument per package is the point
 $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y $(sed 's/#.*//' \
-    "{{ .chezmoi.sourceDir }}/../apt-packages.txt" \
-    "{{ .chezmoi.sourceDir }}/../apt-packages-{{ $profile }}.txt")
+    "$CHEZMOI_SOURCE_DIR/../apt-packages.txt" \
+    "$CHEZMOI_SOURCE_DIR/../apt-packages-{{ $profile }}.txt")
 {{ end -}}

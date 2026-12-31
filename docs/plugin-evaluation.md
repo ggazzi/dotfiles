@@ -301,3 +301,74 @@ Blind pick: pending.
 ### A/B cost
 
 All 10 arms: 29,849 output tokens, 2.92M input tokens, 5.1 min wall (in parallel; coding ~4–5 min, the rest ~100–140 s per arm). Total output, on / off: 12,806 / 17,043, mostly from coding turn 2.
+
+## context-mode
+
+issue:evaluate-context-mode#60. Version 1.0.169 (upstream is at 2.2.25, a rewrite). Measured 2026-12-31, same sitting, RTK on in both arms. A/B replays: **pending** (owner gate). No recommendation yet.
+
+Runs (scratchpad `runs/`): `ctx-off-1` vs `ctx-on-1` (one probe prompt: Read a file to edit later, `wc -l`, `curl -sI`, one subagent), `ctx-echo-1` (`ctx_execute` + `rtk proxy curl`), `ctx-auto-1`/`ctx-auto-2` (4 subagent launches in auto mode). Settings `settings/ctx-on.json` = `{"enabledPlugins":{"context-mode@context-mode":true}}` vs `base.json`. The hook was also run by hand on crafted inputs (`context-mode/hook-direct/`).
+
+### Cost
+
+Fixed overhead delta: **+3,012 tokens** (28,244 → 31,256).
+
+| Part | Bytes |
+|---|--:|
+| SessionStart routing block | 4,671 |
+| skills listing (its 8 skills) | 2,560 |
+| deferred tools (its MCP tools) | 572 |
+
+Recurring overhead per injection:
+
+| Injection | Bytes | Tokens | Note |
+|---|--:|--:|---|
+| Read tip | 446 | ~100–170 | once per session, again on every Read of a file > 50 KB |
+| Bash tip | 722 | ~280 | once per session; skipped for `ls`, `git status` and a few other bounded commands |
+| Agent prompt rewrite | 4,637 | ~1,800 | appended to every subagent prompt, no throttle |
+| subagent's own plugin text | 3,132 | ~1,200 | skills and deferred tools in each subagent; not from the Agent hook |
+| per subagent, total | 7,769 | **2,989** | subagent first request, on − off |
+
+Expected cost per session: injection frequency (mean fires, table above) × size. Read tip at 170 tokens, subagents at 2,989.
+
+| Type | Read tips | Bash tip | Subagents | Recurring | + Fixed |
+|---|--:|--:|--:|--:|--:|
+| coding | 1,190 | 280 | 5,380 | 6,850 | 9,860 |
+| ops/CI | 85 | 280 | 300 | 665 | 3,675 |
+| notes (Vault) | 120 | 280 | 6,575 | 6,975 | 9,985 |
+| ticket/spec | 270 | 280 | 300 | 850 | 3,860 |
+| domain modeling | 170 | 280 | 3,585 | 4,035 | 7,045 |
+
+Not counted: auto-mode refusals that resend a whole subagent prompt (below), and the external-MCP nudge (its `mcp__` matcher, every 10th MCP call).
+
+### Benefit: `ctx stats`
+
+`ctx_stats` sums `bytes_avoided` over the session events in `~/.claude/context-mode/sessions/*.db`, unfiltered. Summed over the transcript window (2026-11-17 to before these runs): **7.19 MB claimed avoided**, in 17 sessions.
+
+| Event | Count | Claimed avoided | Real? |
+|---|--:|--:|---|
+| `read-redirected` | 44 | 5.97 MB (83%) | no: the Read still runs, the hook only adds the tip |
+| `snapshot-built` | 3 | 0.50 MB | no: the snapshot is read back on resume (`snapshot-consumed`, same bytes) |
+| `index-write` (`ctx_fetch_and_index`) | 16 | 0.69 MB | yes |
+| `bash-redirected` (curl/wget) | 4 | 33 KB | nominal: a fixed 8 KB per block, not measured |
+| `sandbox-execute` | 19 | 0 | returned 179 KB into the context |
+
+Credible saving ≈ 0.7 MB, roughly 200–270k tokens, against an estimated ~1.2M tokens of cost over the 157 transcript sessions with the plugin on (frequency × size, plus Fixed). Over all its DBs (2026-09-20 on, 462 sessions) the claim is 54 MB, 94% of it `read-redirected`. `ctx_*` tools were called in 71 of the 462 sessions.
+
+### Findings
+
+- **Useless tips.** The Read tip fires on a Read before an Edit and says itself: "Reading to Edit the file? Read is correct". The Bash tip fires on `wc -l README.md` and `git log --oneline -5` and says "Shell stays the right surface when you intend to OBSERVE a short fixed output". Both observed in `ctx-on-1`.
+- **`ctx_execute` echoes the code.** Running 54 B of JavaScript returned the upgrade banner, the code again in a fenced block, then the 5-byte output (`ctx-echo-1`). No setting turns it off.
+- **curl/wget block defeats `rtk proxy`.** Any `curl`/`wget` without `-s` plus file output is denied, including `rtk proxy curl -sI ...` (the regex matches `curl` after any whitespace). `RTK.md`'s fallback can't run, and the model is sent to `ctx_execute` instead (`ctx-echo-1`, `hook-direct/bash-rtkcurl.json`).
+- **Agent hook in auto mode.** Not reproduced: 4 of 4 short subagent launches in auto mode went through, and the classifier request in `ctx-auto-1` contained the rewritten prompt. The 6 refusals in the #60 comments came from real implementer and review prompts. What triggers it is still open.
+- **Agent hook isn't idempotent.** Feeding the rewritten input back to the hook appends a second copy: 2 blocks, 9,283 B (`hook-direct/`). Every resend after a refusal grows the prompt.
+- **Subagents get the block but not the routing.** In a subagent (`agent_id` set) the hook passes curl, WebFetch and the build-tool redirects through, yet the appended block tells the subagent to use `ctx_*` tools through ToolSearch.
+
+### Trim options for the hooks
+
+The plugin's `hooks/hooks.json` has a separate `PreToolUse` entry per matcher (`Bash`, `WebFetch`, `Read`, `Grep`, `Agent`, three `ctx_execute*`, `mcp__`), all running one `pretooluse.mjs`.
+
+- **Agent hook off alone:** no setting does it. Claude Code can only turn off a whole plugin or all hooks (`disableAllHooks`). It takes deleting the `Agent` entry, in a fork or local marketplace copy (editing the cache is lost on update).
+- **Agent hook idempotent:** needs one guard in `hooks/core/routing.mjs` (skip if the prompt already has `<context_window_protection>`): a fork or upstream change. That fixes duplicates on resend, not the first refusal.
+- **Bash tip:** `CONTEXT_MODE_BASH_NUDGE_MIN_COMMAND_BYTES` in settings `env` skips the tip for short commands. The Read tip has no setting.
+- **curl/wget block, code echo:** no setting. Fork only, or a CLAUDE.md line saying to fetch through `ctx_fetch_and_index` while context-mode is on.
+- **Upgrade to 2.x:** upstream ADR-0016 says the hints were removed and large output is replaced after the run (`PostToolUse`). Costs and findings above apply to 1.0.169 only. Measure again after an upgrade.

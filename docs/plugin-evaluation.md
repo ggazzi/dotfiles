@@ -103,3 +103,115 @@ Replay notes:
 - Check out each repo at the commit from before the source session. The domain modeling prompt was resolved later as adr:worktree-placement.
 - The ticket/spec replay must not publish: deny `gh issue edit`/`comment` in its `--settings`.
 - Grilling and triage stop at their first question. Compare the first turn.
+
+## caveman
+
+Status: done. Recommendation: drop. Decision (owner, 2026-12-31): keep global, pinned in `modify_settings.json`.
+
+| Type | Blind pick | Output tokens, on / off |
+|---|---|--:|
+| coding | off | 6,793 / 4,488 |
+| ops/CI | tie | 1,313 / 1,094 |
+| notes (Vault) | on | 885 / 869 |
+| ticket/spec | on | 585 / 768 |
+| domain modeling | off | 3,021 / 3,657 |
+| **total** | 2 on, 2 off, 1 tie | **12,597 / 10,876 (+16%)** |
+
+Findings:
+
+- No consistent quality benefit: picks split 2–2 with a tie, one sample per type.
+- No output saving: caveman on wrote 16% more output tokens in total, mostly from coding (it took a longer path there). It saved tokens in 2 of 5 types.
+- Cost: ~2k tokens per session (Fixed ~1.9k + Recurring ~0.1–0.4k), every session.
+- The cavecrew-reviewer gap noted on #58 stays.
+
+Recommendation: drop. ~2k tokens per session buys no measured benefit in quality or output length.
+
+Decision (owner, 2026-12-31): keep global. Pinned `caveman@caveman: true` in `chezmoi/dot_claude/modify_settings.json` so it is the same on every Workstation. No proxy check for the decision: keeping removes nothing, so the payload is the `caveman-on-1` run above.
+
+### Cost
+
+Proxy runs `caveman-off-1` vs `caveman-on-1`, same sitting, this repo, `run.sh` defaults ("hi" prompt).
+
+| Part | Bytes | |
+|---|--:|---|
+| Skills listing (10 caveman skills) | 2,566 | Fixed |
+| SessionStart ruleset | 1,252 | Fixed |
+| Part labelled "deferred tools" (heuristic split; the cavecrew agent types land here) | 1,025 | Fixed |
+| UserPromptSubmit reminder | 165 | Recurring, per prompt |
+| **First request, on − off** | | **+1,935 tokens** |
+
+The first request carries one reminder, so Fixed overhead alone is ~1,894 tokens. Per injection: 165 B, ~41 tokens (bytes/4; the proxy gives no exact count for one part).
+
+Scaled with the injection frequency (mean fires per session × 41 tokens). Each reminder also stays in the history and is re-read, mostly from cache, on every later request.
+
+| | coding | ops/CI | notes (Vault) | ticket/spec | domain modeling |
+|---|--:|--:|--:|--:|--:|
+| Recurring per session (tokens) | ~415 | ~107 | ~386 | ~218 | ~291 |
+| + Fixed (tokens) | ~2,309 | ~2,001 | ~2,280 | ~2,112 | ~2,185 |
+
+### A/B: coding
+
+Replay of the coding prompt and its follow-up (two turns, the second via `--resume`), stash-tools at `f72ad41` (the commit before the source session), two throwaway Linked worktrees (removed). Both arms in parallel, `--permission-mode auto`, `--wait` 600 s then 480 s. Settings: `base.json` (on) vs `{"enabledPlugins":{"caveman@caveman":false}}` (off), nothing else different.
+
+| Arm | Output tokens, turn 1 + 2 | Main requests | Input tokens |
+|---|--:|--:|--:|
+| caveman on | 4,775 + 2,018 = **6,793** | 18 | 899k |
+| caveman off | 1,439 + 3,049 = **4,488** | 12 | 562k |
+
+Main requests = Opus requests with tools; the auto-mode classifier requests (no usage logged) and startup requests are left out. One sample: the arms took different paths in turn 1, so the token gap mixes behaviour with wording. Diff size is held back until the blind pick, since it would reveal which output is which.
+
+Blind pick: caveman off (pair in the scratchpad, `caveman/blind/`). Final diff: on 5 files +30/−10 (it edited code in turn 1, before the follow-up), off 4 files +19/−10.
+
+Cost of the pair: 11,331 output tokens, 1.46M input tokens (1.37M cache reads, 86k cache writes, 5k uncached). Wall time 19.6 min, set by the fixed `--wait`s: the model worked ~3 min per arm. The remaining 4 types are single-turn and mostly read-only, so each pair should cost the same or less: ~25–45k output and ~3–6M input tokens for all 4, ~6–10 min wall if run in parallel with `--wait 300`.
+
+### A/B: the other 4 types
+
+One single-turn pair per type, replay prompts from the table above. Each arm in its own throwaway Linked worktree (removed), all 8 in parallel, `run.sh --wait 600 --idle 30 -- --permission-mode auto`. Both arms' settings deny `gh issue edit|comment|close|create|reopen|delete`, `gh label`, `gh pr create|comment|edit|merge|close|review` and `git push`; the off arm adds `{"enabledPlugins":{"caveman@caveman":false}}`. Nothing was published and no arm changed a file, so diff size is 0 everywhere. The triage and grilling prompts were sent as slash commands. Both stopped at their first question.
+
+Output tokens are `analyze.py`'s "all" figure. Main requests are `analyze.py`'s count (the coding table counted Opus requests with tools, which adds one per arm here). Input tokens are summed over all requests.
+
+#### A/B: ops/CI
+
+dotfiles at `a2c5e24` (main before the source session).
+
+| Arm | Output tokens | Main requests | Input tokens | Diff |
+|---|--:|--:|--:|--:|
+| caveman on | 1,313 | 3 | 124k | 0 |
+| caveman off | 1,094 | 3 | 113k | 0 |
+
+Blind pick: tie (`caveman/blind/ops/`).
+
+#### A/B: notes (Vault)
+
+dev-notes at `bd4f454` (before the source session and before the Vault's plugin opt-out).
+
+| Arm | Output tokens | Main requests | Input tokens | Diff |
+|---|--:|--:|--:|--:|
+| caveman on | 885 | 3 | 137k | 0 |
+| caveman off | 869 | 3 | 130k | 0 |
+
+Blind pick: caveman on (`caveman/blind/notes/`).
+
+#### A/B: ticket/spec
+
+dotfiles at `0917dd0`. Issue 36 is read live from GitHub, in its current state.
+
+| Arm | Output tokens | Main requests | Input tokens | Diff |
+|---|--:|--:|--:|--:|
+| caveman on | 585 | 3 | 134k | 0 |
+| caveman off | 768 | 3 | 126k | 0 |
+
+Blind pick: caveman on (`caveman/blind/ticket/`).
+
+#### A/B: domain modeling
+
+dotfiles at `eb806d4` (main before the source session, before adr:worktree-placement). Both arms found the ADR anyway with `git show main:docs/adr/0003-...`: a Linked worktree shares the repo's refs. So the first question builds on the recorded decision, in both arms alike.
+
+| Arm | Output tokens | Main requests | Input tokens | Diff |
+|---|--:|--:|--:|--:|
+| caveman on | 3,021 | 4 | 183k | 0 |
+| caveman off | 3,657 | 6 | 254k | 0 |
+
+Blind pick: caveman off (`caveman/blind/domain/`).
+
+Cost of the 4 pairs: 12,192 output tokens, 1.20M input tokens, 2.3 min wall (all 8 in parallel, ~100–140 s per arm). A first attempt was thrown away: every arm got the same proxy port, so its logs mixed sessions (~9.7k output and ~1.2M input tokens logged before the proxy died). Single samples again. The ops/CI arms also noticed the sibling `ab-*` worktrees and guessed they were in an A/B run.

@@ -16,7 +16,7 @@ tags: [claude-code, zsh, path, zshenv, zdotdir, proto]
 
 ## Context
 
-Each Bash tool call runs as `zsh -c 'source <snapshot> && eval <command>'`. The snapshot (`~/.claude/shell-snapshots/snapshot-zsh-*.sh`) contains an `export PATH=…` line, which is the `PATH` of the process that launched `claude`, not one recomputed by zsh startup.
+Each Bash tool call runs as `<shell> -c 'source <snapshot> && eval <command>'`. The shell is `$SHELL` (zsh) unless `CLAUDE_CODE_SHELL` names one; the Claude settings merge script pins it to bash 4+, so agents' bash idioms work. The snapshot (`~/.claude/shell-snapshots/snapshot-<shell>-*.sh`) contains an `export PATH=…` line, which is the `PATH` of the process that launched `claude`, not one recomputed by zsh startup.
 
 ## Consequences
 

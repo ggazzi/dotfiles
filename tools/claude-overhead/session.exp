@@ -1,0 +1,25 @@
+#!/usr/bin/env expect
+# expect session.exp <dir> <ttylog> <port> <prompt-file|-> <wait-secs> [claude args...]
+# Drives an interactive Claude Code session (never -p: print mode reads low).
+lassign $argv dir out port promptfile wait
+cd $dir
+set env(ANTHROPIC_BASE_URL) http://127.0.0.1:$port
+set env(LOG_WORK_AUTO) 1
+set stty_init "rows 200 cols 160"
+log_user 0
+log_file -noappend $out
+spawn claude {*}[lrange $argv 5 end]
+# Waits are `expect -timeout N eof`, not sleep, or log_file captures nothing.
+expect -timeout 25 eof            ;# let MCP servers and connectors connect
+if {$promptfile eq "-"} {
+    send "hi"
+} else {
+    set f [open $promptfile]; set text [string trimright [read $f]]; close $f
+    send "\x1b\[200~$text\x1b\[201~"  ;# bracketed paste keeps newlines from submitting
+}
+expect -timeout 2 eof; send "\r"
+expect -timeout $wait eof
+send "/context"; expect -timeout 2 eof; send "\r"
+expect -timeout 15 eof
+send "\x03"; expect -timeout 1 eof; send "\x03"; expect -timeout 3 eof
+close

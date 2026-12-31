@@ -13,3 +13,4 @@ result
 
 # Session scratchpads (proxy logs, A/B outputs): never committed
 .scratch/
+__pycache__/

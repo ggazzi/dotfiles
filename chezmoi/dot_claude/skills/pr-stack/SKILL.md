@@ -10,7 +10,7 @@ A **stack** is a chain of branches, each a PR based on the one below; the bottom
 Your shell has no TTY, which changes these commands:
 
 - `submit` skips its editor: auto-generated titles, new PRs as **drafts** (add `--open` for ready). Set titles and bodies afterwards with `gh pr edit`.
-- `merge` with no prompt merges the **whole stack** with the last-used method. Merge only when the user asks, and pass the PR number to stop at plus a method: `gh stack merge <pr> --yes --squash`.
+- `merge` with no prompt merges the **whole stack** with the last-used method. Merge only when the user asks, and pass the PR number to stop at plus a method: `gh stack merge <pr> --yes --squash`. A bare number is tried as a **stack number** first, so a PR number that matches another stack's number merges that stack. Confirm with `gh stack view --json` that the stack and PR are the ones meant before merging.
 - `sync` aborts on a local/remote divergence; report it to the user.
 - `modify`, `switch`, and argument-less `checkout` are TUI-only: ask the user to run `! gh stack modify` (or the others) themselves.
 
@@ -36,6 +36,8 @@ Every push goes through `gh stack push`/`submit`/`sync`: atomic, `--force-with-l
 
 ## Workflows that differ from single PRs
 
+- **Not tracked locally**: if GitHub says a PR "is part of a stack" but `gh stack view` says the branch isn't, run `gh stack checkout <pr-number | pr-url>` first. Every other command works on the local stack only. Plain `gh pr edit --base` and `gh pr merge` are refused for stacked PRs.
+- **Linked worktrees**: git refuses to rebase a branch that is checked out in another worktree, so `rebase`, `sync` and `checkout` fail when layers live in separate worktrees. Keep the whole stack in **one** Linked worktree and move between layers with `up`/`down`. If layers were built in their own worktrees (for example by parallel subagents), remove those worktrees, or `git switch --detach` in them, before running any `gh stack` command that rewrites branches.
 - **Splitting a change**: one layer per reviewable step, each building and passing tests on its own. Commit the first layer on `gh stack init <branch>`, each next with `gh stack add -Am ... <branch>`, then `gh stack submit --auto`, then `gh pr edit <n> --title ... --body ...` per PR. Each body describes only that layer's diff and names its place in the stack.
 - **Changing a lower layer** (review feedback, a fix): check out that layer's branch, commit there, then `gh stack rebase --upstack` and `gh stack push`. Fix at the layer that introduced the code, never by a patch in a higher layer.
 - **Rebase conflicts**: resolve, `git add`, then `gh stack rebase --continue` (never `git rebase --continue`); `gh stack rebase --abort` restores every branch.

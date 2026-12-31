@@ -106,7 +106,7 @@ Replay notes:
 
 ## caveman
 
-Status: cost measured, coding A/B done (blind pick: pending). Other session types wait for the owner's go after this first A/B. No recommendation yet.
+Status: cost measured. A/B pairs done for all 5 session types; coding pick: caveman off. Other picks pending. No recommendation yet.
 
 ### Cost
 
@@ -140,6 +140,58 @@ Replay of the coding prompt and its follow-up (two turns, the second via `--resu
 
 Main requests = Opus requests with tools; the auto-mode classifier requests (no usage logged) and startup requests are left out. One sample: the arms took different paths in turn 1, so the token gap mixes behaviour with wording. Diff size is held back until the blind pick, since it would reveal which output is which.
 
-Blind pick: pending (pair in the scratchpad, `caveman/blind/`).
+Blind pick: caveman off (pair in the scratchpad, `caveman/blind/`). Final diff: on 5 files +30/−10 (it edited code in turn 1, before the follow-up), off 4 files +19/−10.
 
 Cost of the pair: 11,331 output tokens, 1.46M input tokens (1.37M cache reads, 86k cache writes, 5k uncached). Wall time 19.6 min, set by the fixed `--wait`s: the model worked ~3 min per arm. The remaining 4 types are single-turn and mostly read-only, so each pair should cost the same or less: ~25–45k output and ~3–6M input tokens for all 4, ~6–10 min wall if run in parallel with `--wait 300`.
+
+### A/B: the other 4 types
+
+One single-turn pair per type, replay prompts from the table above. Each arm in its own throwaway Linked worktree (removed), all 8 in parallel, `run.sh --wait 600 --idle 30 -- --permission-mode auto`. Both arms' settings deny `gh issue edit|comment|close|create|reopen|delete`, `gh label`, `gh pr create|comment|edit|merge|close|review` and `git push`; the off arm adds `{"enabledPlugins":{"caveman@caveman":false}}`. Nothing was published and no arm changed a file, so diff size is 0 everywhere. The triage and grilling prompts were sent as slash commands. Both stopped at their first question.
+
+Output tokens are `analyze.py`'s "all" figure. Main requests are `analyze.py`'s count (the coding table counted Opus requests with tools, which adds one per arm here). Input tokens are summed over all requests.
+
+#### A/B: ops/CI
+
+dotfiles at `a2c5e24` (main before the source session).
+
+| Arm | Output tokens | Main requests | Input tokens | Diff |
+|---|--:|--:|--:|--:|
+| caveman on | 1,313 | 3 | 124k | 0 |
+| caveman off | 1,094 | 3 | 113k | 0 |
+
+Blind pick: pending (`caveman/blind/ops/`).
+
+#### A/B: notes (Vault)
+
+dev-notes at `bd4f454` (before the source session and before the Vault's plugin opt-out).
+
+| Arm | Output tokens | Main requests | Input tokens | Diff |
+|---|--:|--:|--:|--:|
+| caveman on | 885 | 3 | 137k | 0 |
+| caveman off | 869 | 3 | 130k | 0 |
+
+Blind pick: pending (`caveman/blind/notes/`).
+
+#### A/B: ticket/spec
+
+dotfiles at `0917dd0`. Issue 36 is read live from GitHub, in its current state.
+
+| Arm | Output tokens | Main requests | Input tokens | Diff |
+|---|--:|--:|--:|--:|
+| caveman on | 585 | 3 | 134k | 0 |
+| caveman off | 768 | 3 | 126k | 0 |
+
+Blind pick: pending (`caveman/blind/ticket/`).
+
+#### A/B: domain modeling
+
+dotfiles at `eb806d4` (main before the source session, before adr:worktree-placement). Both arms found the ADR anyway with `git show main:docs/adr/0003-...`: a Linked worktree shares the repo's refs. So the first question builds on the recorded decision, in both arms alike.
+
+| Arm | Output tokens | Main requests | Input tokens | Diff |
+|---|--:|--:|--:|--:|
+| caveman on | 3,021 | 4 | 183k | 0 |
+| caveman off | 3,657 | 6 | 254k | 0 |
+
+Blind pick: pending (`caveman/blind/domain/`).
+
+Cost of the 4 pairs: 12,192 output tokens, 1.20M input tokens, 2.3 min wall (all 8 in parallel, ~100–140 s per arm). A first attempt was thrown away: every arm got the same proxy port, so its logs mixed sessions (~9.7k output and ~1.2M input tokens logged before the proxy died). Single samples again. The ops/CI arms also noticed the sibling `ab-*` worktrees and guessed they were in an A/B run.

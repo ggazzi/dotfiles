@@ -13,5 +13,7 @@ jobs:
       # shellcheck is preinstalled on the runner image.
       - name: Install chezmoi
         run: sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"
+      - name: Install zsh # for test-zdotdir-zshenv.sh
+        run: sudo apt-get install -y --no-install-recommends zsh
       - name: Run hooks
         run: pipx run pre-commit run --all-files --show-diff-on-failure

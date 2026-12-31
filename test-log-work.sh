@@ -5,6 +5,9 @@ set -euo pipefail
 script="$(cd "$(dirname "$0")" && pwd)/chezmoi/dot_claude/skills/log-work/executable_log-work.sh"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" TZ=UTC
+# A pre-commit hook in a Linked worktree exports GIT_DIR; `git init` would then
+# reinitialise the real repo (setting core.bare=true in the shared config).
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 mkdir -p "$HOME/.claude/projects/x" "$HOME/plain" "$tmp/repo" "$tmp/vault/Templates" "$tmp/vault/Daily"
 git -C "$tmp/repo" init -q && git -C "$tmp/repo" remote add origin git@github.com:owner/name.git
 # shellcheck disable=SC2016 # the backticks are literal Markdown

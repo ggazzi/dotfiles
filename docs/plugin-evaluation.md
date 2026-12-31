@@ -215,3 +215,32 @@ dotfiles at `eb806d4` (main before the source session, before adr:worktree-place
 Blind pick: caveman off (`caveman/blind/domain/`).
 
 Cost of the 4 pairs: 12,192 output tokens, 1.20M input tokens, 2.3 min wall (all 8 in parallel, ~100–140 s per arm). A first attempt was thrown away: every arm got the same proxy port, so its logs mixed sessions (~9.7k output and ~1.2M input tokens logged before the proxy died). Single samples again. The ops/CI arms also noticed the sibling `ab-*` worktrees and guessed they were in an A/B run.
+
+## ponytail
+
+Cost measured 2026-12-31 on the base configuration, ponytail toggled with `--settings` (`{"enabledPlugins":{"ponytail@ponytail":false}}`), on and off in the same sitting. Runs: `runs/ponytail-{on,off}-1` (bare session) and `runs/ponytail-sub-{on,off}-1` (a prompt that spawns one subagent replying "ok", no tools).
+
+**Fixed overhead delta: +2,883 tokens** (25,188 off → 28,071 on), from two parts:
+
+| Part | Bytes | ≈ tokens |
+|---|--:|--:|
+| SessionStart ruleset (`PONYTAIL MODE ACTIVE — level: full`) | 5,358 | 1,910 |
+| Its 5 skills in the skills listing | 2,729 | 970 |
+
+Token split by byte share; the total is exact. No other section changed, and nothing was added per prompt or per tool call.
+
+**Recurring overhead: +2,883 tokens per subagent.** The subagent's first request was 17,960 tokens off, 20,843 on: the `SubagentStart` ruleset (5,360 B) plus the same skills listing. So every subagent pays ponytail's full Fixed overhead again. The SessionStart ruleset also comes back after resume, `/clear` or compaction (≈1,910 tokens each).
+
+Scaled with the injection frequency table (mean fires per session × size):
+
+| Type | Subagents | SessionStart again | Recurring | Fixed + Recurring |
+|---|--:|--:|--:|--:|
+| coding | 1.4 × 2,883 | 0.1 × 1,910 | 4,227 | 7,110 |
+| ops/CI | 0.1 × 2,883 | 0 | 288 | 3,171 |
+| notes (Vault) | 1.7 × 2,883 | 0 | 4,901 | 7,784 |
+| ticket/spec | 0.1 × 2,883 | 0 | 288 | 3,171 |
+| domain modeling | 0.8 × 2,883 | 0 | 2,306 | 5,189 |
+
+Tokens are first-request (prompt) size, so each is paid again, mostly as cache reads, on every later request of that thread. notes (Vault) is historical: the Vault has had ponytail off since 2026-12-23.
+
+A/B: pending (owner gate).

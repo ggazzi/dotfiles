@@ -23,7 +23,14 @@ echo "$current" | jq '
   } |
   .effortLevel = "medium" |
   .tui = "fullscreen" |
-  .agentPushNotifEnabled = true |
+  .agentPushNotifEnabled = false |
+  # Bare-name denies drop these tools from the request payload: plan mode, the question UI, phone pings.
+  .permissions.deny = ((.permissions.deny // []) + [
+    "EnterPlanMode",
+    "ExitPlanMode",
+    "AskUserQuestion",
+    "PushNotification"
+  ] | unique) |
   # Calendar writes reach other people; always ask. The connector is account-wide, so every repo needs this.
   .permissions.ask = ((.permissions.ask // []) + [
     "mcp__claude_ai_Google_Calendar__create_event",

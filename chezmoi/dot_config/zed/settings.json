@@ -27,7 +27,8 @@
     "buffer_font_family": "FiraCode Nerd Font Mono",
     "buffer_font_size": 12,
     "soft_wrap": "editor_width",
-    "terminal": { "shell": { "program": "zsh" } },
+    // detect_venv off: inherited VIRTUAL_ENV makes uv warn in worktrees; uv run finds the env itself.
+    "terminal": { "shell": { "program": "zsh" }, "detect_venv": "off" },
     "theme": {
         "mode": "dark",
         "light": "One Light",
